@@ -822,14 +822,27 @@ quelo_bk_poll_key() {
 quelo_bk_stop_job_pid() {
   local pid="$1" i
   [[ -n "${pid}" ]] || return 0
-  kill -TERM "${pid}" 2>/dev/null || true
+  # I FIGLI PRIMA DEL PADRE: uccidendo prima la subshell, i suoi figli
+  # (partclone, zstd, tar, ...) vengono riadottati da init e pkill -P non li
+  # trova piu'. Restavano vivi dopo un ESC e tenevano aperta la pipe dello
+  # stdout della TUI: la schermata si bloccava su "Working" (18 dic 2026).
   pkill -TERM -P "${pid}" 2>/dev/null || true
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    pgrep -P "${pid}" >/dev/null 2>&1 || break
+    sleep 0.15
+  done
+  # Figli ancora vivi (ignorano TERM): KILL, sempre col padre ancora vivo.
+  if pgrep -P "${pid}" >/dev/null 2>&1; then
+    pkill -KILL -P "${pid}" 2>/dev/null || true
+  fi
+  # Solo ora il padre (la subshell della pipeline).
+  kill -TERM "${pid}" 2>/dev/null || true
   for i in 1 2 3 4 5 6 7 8; do
     kill -0 "${pid}" 2>/dev/null || return 0
     sleep 0.15
   done
-  kill -KILL "${pid}" 2>/dev/null || true
   pkill -KILL -P "${pid}" 2>/dev/null || true
+  kill -KILL "${pid}" 2>/dev/null || true
 }
 
 # Log di cosa stava succedendo al momento dello stop (ESC/M).
