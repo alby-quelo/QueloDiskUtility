@@ -382,7 +382,7 @@ quelo_cl_sha256_block() {
         quelo_cl_log "sha256 $(basename "${src}"): tentativo ${attempt}/${max_try} — dd ${dflag:-senza flag} bs=4M via FIFO"
         sha256sum <"${fifo}" >"${sumfile}" 2>>"${outfile}" &
         spid=$!
-        dd if="${src}" ${dflag} bs=4M of="${fifo}" status=none 2>>"${outfile}" &
+        dd if="${src}" ${dflag} bs=4M of="${fifo}" status=none >/dev/null 2>>"${outfile}" &
         pid=$!
       else
         quelo_cl_log "sha256 $(basename "${src}"): FIFO non creabile — FALLBACK lettura NON diretta (la prova fisica dira' se e' cache)"
@@ -745,13 +745,16 @@ quelo_cl_save_part() {
   : >"${pctfile}"; : >"${pctfile2}"
   if [[ "${pcl}" == "partclone.dd" ]]; then
     # partclone.dd è un clonatore RAW (niente -c, niente compressione).
-    ( partclone.dd -s "${part}" -o "${outfile}" 2>>"${pctfile}" ) &
+    # stdout/stderr dei job: /dev/null all'esterno, le redirezioni interne
+    # restano. La schermata gira in $(screen_clone): un figlio che tenesse
+    # aperta quella pipe bloccherebbe la TUI (caso del 18 dic 2026).
+    ( partclone.dd -s "${part}" -o "${outfile}" 2>>"${pctfile}" ) >/dev/null 2>&1 &
   elif [[ "${compr}" == "1" ]]; then
-    ( set -o pipefail; "${pcl}" -c -s "${part}" -o - 2>>"${pctfile}" | zstd -f -o "${outfile}" - 2>>"${pctfile2}" ) &
+    ( set -o pipefail; "${pcl}" -c -s "${part}" -o - 2>>"${pctfile}" | zstd -f -o "${outfile}" - 2>>"${pctfile2}" ) >/dev/null 2>&1 &
   elif [[ "${compr}" == "2" ]]; then
-    ( set -o pipefail; "${pcl}" -c -s "${part}" -o - 2>>"${pctfile}" | gzip -1 -c >"${outfile}" 2>>"${pctfile2}" ) &
+    ( set -o pipefail; "${pcl}" -c -s "${part}" -o - 2>>"${pctfile}" | gzip -1 -c >"${outfile}" 2>>"${pctfile2}" ) >/dev/null 2>&1 &
   else
-    ( "${pcl}" -c -s "${part}" -o "${outfile}" 2>>"${pctfile}" ) &
+    ( "${pcl}" -c -s "${part}" -o "${outfile}" 2>>"${pctfile}" ) >/dev/null 2>&1 &
   fi
   pid=$!
   while kill -0 "${pid}" 2>/dev/null; do
@@ -1352,9 +1355,9 @@ quelo_cl_chk_part() {
     : >"${pctfile}"
     quelo_cl_log "test compresso $(basename "${img}"): avvio (${csize} byte)"
     if [[ "${img}" == *.zst ]]; then
-      zstd -t "${img}" 2>>"${pctfile}" &
+      zstd -t "${img}" >/dev/null 2>>"${pctfile}" &
     else
-      gzip -t "${img}" 2>>"${pctfile}" &
+      gzip -t "${img}" >/dev/null 2>>"${pctfile}" &
     fi
     pid=$!
     off=0
@@ -1412,7 +1415,7 @@ quelo_cl_chk_part() {
   [[ "${wsize}" =~ ^[0-9]+$ ]] || wsize=0
   quelo_cl_log "chk ${img}: verifica partclone.chkimg avvio (${wsize} byte)"
   : >"${pctfile}"
-  ( partclone.chkimg -s "${src}" 2>>"${pctfile}" ) &
+  ( partclone.chkimg -s "${src}" 2>>"${pctfile}" ) >/dev/null 2>&1 &
   pid=$!
   while kill -0 "${pid}" 2>/dev/null; do
     nav="$(quelo_bk_poll_key 2>/dev/null || true)"
@@ -1770,17 +1773,17 @@ quelo_cl_restore_part() {
   if [[ "${file##*/}" == partclone.dd.* ]]; then
     # partclone.dd produce un'immagine RAW (niente header partclone): si
     # ripristina con partclone.dd, non con partclone.restore.
-    ( partclone.dd -s "${file}" -o "${node}" 2>>"${pctfile}" ) &
+    ( partclone.dd -s "${file}" -o "${node}" 2>>"${pctfile}" ) >/dev/null 2>&1 &
   elif [[ "${file}" == *.zst ]]; then
     is_comp=1
-    ( set -o pipefail; zstd -dc "${file}" 2>>"${pctfile}" | tee >(sha256sum >"${expsum}" 2>/dev/null) >(wc -c >"${expsize}" 2>/dev/null) | partclone.restore -s - -o "${node}" 2>>"${pctfile}" ) &
+    ( set -o pipefail; zstd -dc "${file}" 2>>"${pctfile}" | tee >(sha256sum >"${expsum}" 2>/dev/null) >(wc -c >"${expsize}" 2>/dev/null) | partclone.restore -s - -o "${node}" 2>>"${pctfile}" ) >/dev/null 2>&1 &
   elif [[ "${file}" == *.gz ]]; then
     is_comp=1
-    ( set -o pipefail; gzip -dc "${file}" 2>>"${pctfile}" | tee >(sha256sum >"${expsum}" 2>/dev/null) >(wc -c >"${expsize}" 2>/dev/null) | partclone.restore -s - -o "${node}" 2>>"${pctfile}" ) &
+    ( set -o pipefail; gzip -dc "${file}" 2>>"${pctfile}" | tee >(sha256sum >"${expsum}" 2>/dev/null) >(wc -c >"${expsize}" 2>/dev/null) | partclone.restore -s - -o "${node}" 2>>"${pctfile}" ) >/dev/null 2>&1 &
   else
     # Immagine NON compressa: stesso flusso, letto dal file via tee (niente
     # seconda lettura dell'immagine).
-    ( set -o pipefail; tee >(sha256sum >"${expsum}" 2>/dev/null) >(wc -c >"${expsize}" 2>/dev/null) <"${file}" | partclone.restore -s - -o "${node}" 2>>"${pctfile}" ) &
+    ( set -o pipefail; tee >(sha256sum >"${expsum}" 2>/dev/null) >(wc -c >"${expsize}" 2>/dev/null) <"${file}" | partclone.restore -s - -o "${node}" 2>>"${pctfile}" ) >/dev/null 2>&1 &
   fi
   pid=$!
   # Baseline dei byte scritti sul disco PRIMA di questa partizione: serve al
@@ -2016,7 +2019,7 @@ quelo_cl_verify_fs() {
     # swap: solo la firma del volume). La barra resta alla quota raggiunta e
     # avanza di un peso a fine verifica.
     if [[ "${norm}" == "swap" ]]; then vkind="verifica: firma"; else vkind="verifica completa"; fi
-    ( quelo_part_fsck "${node}" "${fstype}" quelo-clone ) &
+    ( quelo_part_fsck "${node}" "${fstype}" quelo-clone ) >/dev/null 2>&1 &
     pid=$!
     while kill -0 "${pid}" 2>/dev/null; do
       nav="$(quelo_bk_poll_key 2>/dev/null || true)"
@@ -2143,7 +2146,7 @@ quelo_cl_verify_content() {
     (( attempt == 1 )) && dflag="--read-direct-io"
     rm -f "${sumfile}"
     quelo_cl_log "verify $(basename "${node}"): tentativo ${attempt}/2 — ${pcl} -c ${dflag:-senza read-direct-io} -I -L ${plog} -f 1 (stdin chiuso) | sha256sum"
-    ( set -o pipefail; "${pcl}" -c -s "${node}" -o - ${dflag} -I -L "${plog}" -f 1 </dev/null 2>>"${errfile}" | sha256sum >"${sumfile}" ) &
+    ( set -o pipefail; "${pcl}" -c -s "${node}" -o - ${dflag} -I -L "${plog}" -f 1 </dev/null 2>>"${errfile}" | sha256sum >"${sumfile}" ) >/dev/null 2>&1 &
     pid=$!
     last_phys="${phys0}"
   while kill -0 "${pid}" 2>/dev/null; do
@@ -2448,7 +2451,7 @@ quelo_cl_verify_fs_parts() {
   if [[ "${norm}" != "ext4" ]]; then
     # Nessun tool dà una percentuale: dentro la partizione barra indeterminata,
     # e nel dettaglio lo si scrive.
-    ( quelo_part_fsck "${node}" "${fstype}" quelo-clone ) &
+    ( quelo_part_fsck "${node}" "${fstype}" quelo-clone ) >/dev/null 2>&1 &
     pid=$!
     while kill -0 "${pid}" 2>/dev/null; do
       nav="$(quelo_bk_poll_key 2>/dev/null || true)"
@@ -3038,9 +3041,9 @@ quelo_cl_clone_part() {
   QUELO_CL_ROW_R="${row1}"; QUELO_CL_ROW_W="${row2}"
   if [[ "${pcl}" == "partclone.dd" ]]; then
     # partclone.dd è un clonatore RAW: device-to-device diretto.
-    ( partclone.dd -s "${src}" -o "${dst}" 2>>"${pct1}" ) &
+    ( partclone.dd -s "${src}" -o "${dst}" 2>>"${pct1}" ) >/dev/null 2>&1 &
   else
-    ( set -o pipefail; "${pcl}" -c -s "${src}" -o - 2>>"${pct1}" | partclone.restore -s - -o "${dst}" 2>>"${pct2}" ) &
+    ( set -o pipefail; "${pcl}" -c -s "${src}" -o - 2>>"${pct1}" | partclone.restore -s - -o "${dst}" 2>>"${pct2}" ) >/dev/null 2>&1 &
   fi
   pid=$!
   while kill -0 "${pid}" 2>/dev/null; do
