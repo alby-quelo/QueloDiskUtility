@@ -1,0 +1,16 @@
+#!/bin/sh
+# Quelo-DiskUtility — UAS dopo l'avvio; initramfs senza uas.
+set -e
+
+chmod 755 /usr/local/sbin/quelo-uas-after-boot
+chmod 755 /etc/initramfs-tools/hooks/quelo-no-uas
+chmod 644 /etc/systemd/system/quelo-uas-after-boot.service
+
+# Cache chroot puo' lasciare il quirk della 0.82 (ID fisso). Fuori dalla live.
+rm -f /etc/modprobe.d/quelo-usb-storage.conf
+
+if command -v systemctl >/dev/null 2>&1; then
+	systemctl enable quelo-uas-after-boot.service || true
+fi
+
+echo "[quelo] UAS: initramfs senza uas, servizio dopo pivot, niente quirk ID fisso."

@@ -1,0 +1,174 @@
+#!/bin/bash
+# Quelo Disk Utility — crea QUELO-DATA (chiamato dalla TUI dopo conferma).
+# Crea → controlla (blkid, non è la live) → monta. Mai formattare il medium live.
+set -uo pipefail
+
+. /usr/local/lib/quelo-du/quelo-du-data-lib.sh
+
+RUN_DIR="/run/quelo-du"
+
+quelo_create_fail() {
+  local why="$1"
+  local detail="${2:-}"
+  quelo_du_log quelo-du-create-data "${why}"
+  echo "FALLIMENTO"
+  echo "PERCHÉ: ${why}"
+  if [[ -n "${detail}" ]]; then
+    echo "Dettaglio:"
+    echo "${detail}"
+  fi
+  exit 1
+}
+
+# ---------------------------------------------------------------------------
+# Rete di sicurezza sulla tabella del disco live.
+# Questa procedura scrive MBR + GPT del disco DA CUI SI È AVVIATI (sfdisk
+# --append, sgdisk --move-second-header). Prima si salva l'originale (34
+# settori = 17 KB), dopo si verifica che le partizioni preesistenti siano
+# rimaste IDENTICHE (start, size, type, PARTUUID). Se qualcosa non torna NON
+# si formatta: il disco resta avviabile e si può ripristinare la tabella.
+# Solo letture + un file in RAM: nessun altro effetto.
+# ---------------------------------------------------------------------------
+PT_BACKUP="${RUN_DIR}/pt-backup.bin"
+
+quelo_pt_snapshot() {
+  sfdisk --dump "$1" 2>/dev/null | grep -E ' : start=' \
+    | sed 's/[[:space:]]*,[[:space:]]*/ | /g'
+}
+
+quelo_pt_backup() {
+  local disk="$1" rc sha=""
+  mkdir -p "${RUN_DIR}" 2>/dev/null || true
+  dd if="${disk}" of="${PT_BACKUP}" bs=512 count=34 status=none 2>/dev/null
+  rc=$?
+  if [[ ${rc} -eq 0 && -s "${PT_BACKUP}" ]]; then
+    sha="$(sha256sum "${PT_BACKUP}" 2>/dev/null | cut -d' ' -f1)"
+  fi
+  quelo_du_log quelo-du-create-data "tabella salvata ${PT_BACKUP}: rc=${rc} sha256=${sha:-n/d} (ripristino: dd if=${PT_BACKUP} of=${disk} bs=512 count=34 conv=notrunc)"
+  [[ ${rc} -eq 0 && -s "${PT_BACKUP}" ]]
+}
+
+quelo_pt_verify() {
+  local disk="$1" before="$2" now line name out rc label probs=""
+  now="$(quelo_pt_snapshot "${disk}")"
+  out="$(sfdisk --verify "${disk}" 2>&1)"
+  rc=$?
+  quelo_du_log quelo-du-create-data "sfdisk --verify ${disk}: rc=${rc}${out:+ $(printf '%s' "${out}" | tr '\n' ' ')}"
+  (( rc == 0 )) || probs="sfdisk --verify rc=${rc}; "
+  # Firme lette dai byte veri: sfdisk --verify si accontenta della GPT di
+  # BACKUP, ma un firmware UEFI legge la PRIMARIA: se è illeggibile va detto.
+  if [[ "$(dd if="${disk}" bs=1 skip=510 count=2 status=none 2>/dev/null | od -An -tx1 | tr -d ' \n')" != "55aa" ]]; then
+    probs+="firma MBR 55AA assente; "
+  fi
+  label="$(sfdisk --dump "${disk}" 2>/dev/null | awk -F': ' '$1=="label"{print $2; exit}')"
+  if [[ "${label}" == "gpt" ]]; then
+    if [[ "$(dd if="${disk}" bs=1 skip=512 count=8 status=none 2>/dev/null | tr -d '\0')" != "EFI PART" ]]; then
+      probs+="GPT primaria illeggibile (firma EFI PART assente in LBA1); "
+    fi
+  fi
+  while IFS= read -r line; do
+    [[ -n "${line}" ]] || continue
+    name="${line%% : *}"
+    printf '%s\n' "${now}" | grep -Fxq -- "${line}" || probs+="partizione ${name} cambiata; "
+  done <<<"${before}"
+  quelo_du_log quelo-du-create-data "verifica tabella ${disk}: ${probs:-nessun problema}"
+  [[ -z "${probs}" ]] && return 0
+  quelo_create_fail "Dopo l'append la tabella di ${disk} non è più quella di prima (${probs}). NON ho formattato nulla: il disco resta com'era. Ripristino: dd if=${PT_BACKUP} of=${disk} bs=512 count=34 conv=notrunc"
+}
+
+quelo_du_log quelo-du-create-data "avvio creazione"
+
+if quelo_find_data_device >/dev/null 2>&1; then
+  quelo_du_log quelo-du-create-data "già presente"
+  exit 0
+fi
+
+info=$(quelo_live_usb_disk_part) || {
+  quelo_create_fail "Medium live USB non trovato: impossibile sapere su quale disco creare ${QUELO_DU_DATA_LABEL}."
+}
+DISK="${info%%|*}"
+LIVE_PART="${info##*|}"
+
+NEW_PART=""
+existing=$(quelo_existing_unformatted_data_part "${DISK}" "${LIVE_PART}" || true)
+if [[ -n "${existing}" && -b "${existing}" ]]; then
+  NEW_PART="${existing}"
+  quelo_du_log quelo-du-create-data "partizione vuota già presente ${NEW_PART} — solo mkfs"
+else
+  free_mib=$(quelo_disk_free_mib "${DISK}")
+  if [[ "${free_mib}" -lt "${QUELO_DU_DATA_MIN_FREE_MIB}" ]]; then
+    quelo_create_fail "Spazio insufficiente sul disco live (${free_mib} MiB liberi, minimo ${QUELO_DU_DATA_MIN_FREE_MIB} MiB)."
+  fi
+
+  mapfile -t parts_before < <(quelo_list_disk_parts "${DISK}")
+
+  # Prima di toccare MBR/GPT: salvo l'originale e fotografo le partizioni.
+  parts_snap="$(quelo_pt_snapshot "${DISK}")"
+  quelo_pt_backup "${DISK}" || quelo_create_fail "Non riesco a salvare la tabella di ${DISK} in ${PT_BACKUP}: non procedo a scriverla."
+
+  ok=0
+  sf_out=""
+  for attempt in 1 2 3; do
+    sf_out=$(quelo_sfdisk_append_exfat "${DISK}" 2>&1) && { ok=1; break; }
+    quelo_du_log quelo-du-create-data "sfdisk --append tentativo ${attempt} fallito"
+    sleep 2
+  done
+  [[ "${ok}" -eq 1 ]] || {
+    quelo_create_fail "sfdisk non ha potuto aggiungere la partizione su ${DISK} (disco live in uso o tabella GPT)." "${sf_out}"
+  }
+
+  quelo_kernel_add_new_parts "${DISK}"
+  command -v udevadm >/dev/null 2>&1 && udevadm settle --timeout=8 2>/dev/null || sleep 2
+
+  mapfile -t parts_after < <(quelo_list_disk_parts "${DISK}")
+  for p in "${parts_after[@]}"; do
+    seen=0
+    for o in "${parts_before[@]}"; do
+      [[ "${p}" == "${o}" ]] && { seen=1; break; }
+    done
+    [[ "${seen}" -eq 1 ]] && continue
+    NEW_PART="${p}"
+  done
+fi
+
+if [[ -z "${NEW_PART}" || ! -b "${NEW_PART}" ]]; then
+  quelo_create_fail "La partizione nuova non è visibile al kernel (disco live occupato). Niente format."
+fi
+
+if [[ "${NEW_PART}" == "${LIVE_PART}" ]]; then
+  quelo_create_fail "Rifiuto: ${NEW_PART} è il medium live, non si formatta."
+fi
+
+# Se abbiamo scritto la tabella, ora si verifica: se le partizioni di prima non
+# sono più identiche si esce QUI, prima di formattare qualsiasi cosa.
+if [[ -n "${parts_snap:-}" ]]; then
+  quelo_pt_verify "${DISK}" "${parts_snap}"
+fi
+
+mk_out=$(quelo_mkfs_exfat_via_loop "${NEW_PART}" 2>&1) || {
+  quelo_create_fail "mkfs.exfat non ha formattato ${NEW_PART} (label ${QUELO_DU_DATA_LABEL})." "${mk_out}"
+}
+
+command -v udevadm >/dev/null 2>&1 && udevadm settle --timeout=8 2>/dev/null || sleep 1
+blkid -p "${NEW_PART}" >/dev/null 2>&1 || true
+
+if ! quelo_verify_data_partition "${NEW_PART}" "${LIVE_PART}"; then
+  quelo_create_fail "Controllo fallito: ${NEW_PART} non è exFAT con label ${QUELO_DU_DATA_LABEL} (o è la live)."
+fi
+
+mkdir -p "${QUELO_DU_DATA_MNT}" "${RUN_DIR}"
+mnt_out=$(quelo_mount_data "${NEW_PART}" 2>&1) || {
+  quelo_create_fail "mkfs ok ma mount di ${NEW_PART} (label ${QUELO_DU_DATA_LABEL}) fallito. I log resterebbero in RAM." "${mnt_out}"
+}
+
+quelo_write_data_layout "${QUELO_DU_DATA_MNT}"
+quelo_date -Iseconds >"${QUELO_DU_DATA_MNT}/.quelo-du-created-by-live" 2>/dev/null || true
+sync
+quelo_logging_attach_to_data || {
+  quelo_create_fail "Montata ${QUELO_DU_DATA_MNT} ma copia/aggancio log su ${QUELO_DU_DATA_LABEL} fallita."
+}
+
+rm -f "${RUN_DIR}/need-data-offer" "${RUN_DIR}/need-reboot-prompt" 2>/dev/null || true
+quelo_du_log quelo-du-create-data "creata ${QUELO_DU_DATA_LABEL} su ${NEW_PART} — log su exFAT, dump ogni ${QUELO_DU_LOG_INTERVAL_SEC}s"
+echo "LOG: copiati su ${QUELO_DU_DATA_MNT}/logs — aggiornamento ogni ${QUELO_DU_LOG_INTERVAL_SEC}s"
+exit 0

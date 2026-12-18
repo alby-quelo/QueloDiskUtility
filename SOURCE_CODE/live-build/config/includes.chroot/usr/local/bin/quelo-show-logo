@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+"""Sfondo framebuffer: logo-menu.png (TUI)."""
+from __future__ import annotations
+
+import ctypes
+import fcntl
+import glob
+import os
+import re
+import struct
+import sys
+
+LOGO_MENU = "/usr/share/quelo-du/branding/logo-menu.png"
+FB_PATH = "/dev/fb0"
+FB_SYS = "/sys/class/graphics/fb0"
+LAYOUT_FILE = "/run/quelo-menu-layout"
+BG_DONE = "/run/quelo-bg-done"
+
+FBIOGET_VSCREENINFO = 0x4600
+
+
+class FbBitfield(ctypes.Structure):
+    _fields_ = [
+        ("offset", ctypes.c_uint32),
+        ("length", ctypes.c_uint32),
+        ("msb_right", ctypes.c_uint32),
+    ]
+
+
+class FbVarScreeninfo(ctypes.Structure):
+    _fields_ = [
+        ("xres", ctypes.c_uint32),
+        ("yres", ctypes.c_uint32),
+        ("xres_virtual", ctypes.c_uint32),
+        ("yres_virtual", ctypes.c_uint32),
+        ("xoffset", ctypes.c_uint32),
+        ("yoffset", ctypes.c_uint32),
+        ("bits_per_pixel", ctypes.c_uint32),
+        ("grayscale", ctypes.c_uint32),
+        ("red", FbBitfield),
+        ("green", FbBitfield),
+        ("blue", FbBitfield),
+        ("transp", FbBitfield),
+        ("nonstd", ctypes.c_uint32),
+        ("activate", ctypes.c_uint32),
+        ("height", ctypes.c_uint32),
+        ("width", ctypes.c_uint32),
+        ("accel_flags", ctypes.c_uint32),
+        ("pixclock", ctypes.c_uint32),
+        ("left_margin", ctypes.c_uint32),
+        ("right_margin", ctypes.c_uint32),
+        ("upper_margin", ctypes.c_uint32),
+        ("lower_margin", ctypes.c_uint32),
+        ("hsync_len", ctypes.c_uint32),
+        ("vsync_len", ctypes.c_uint32),
+        ("sync", ctypes.c_uint32),
+        ("vmode", ctypes.c_uint32),
+        ("rotate", ctypes.c_uint32),
+        ("colorspace", ctypes.c_uint32),
+        ("reserved", ctypes.c_uint32 * 4),
+    ]
+
+
+def detect_drm_resolution() -> tuple[int, int]:
+    best = (800, 600)
+    for modes_path in glob.glob("/sys/class/drm/card*/card*-*/modes"):
+        try:
+            with open(modes_path, encoding="utf-8") as handle:
+                for line in handle:
+                    match = re.fullmatch(r"(\d+)x(\d+)", line.strip())
+                    if not match:
+                        continue
+                    w, h = int(match.group(1)), int(match.group(2))
+                    if w * h > best[0] * best[1]:
+                        best = (w, h)
+        except OSError:
+            continue
+    return best
+
+
+def read_sysfs_int(name: str, default: int = 0) -> int:
+    try:
+        with open(os.path.join(FB_SYS, name), encoding="utf-8") as handle:
+            return int(handle.read().strip())
+    except (OSError, ValueError):
+        return default
+
+
+def read_sysfs_xy(name: str) -> tuple[int, int]:
+    try:
+        with open(os.path.join(FB_SYS, name), encoding="utf-8") as handle:
+            raw = handle.read().strip().replace(",", " ")
+            parts = raw.split()
+            return int(parts[0]), int(parts[1])
+    except (OSError, ValueError, IndexError):
+        return 0, 0
+
+
+def fb_var_info() -> FbVarScreeninfo:
+    var = FbVarScreeninfo()
+    with open(FB_PATH, "rb") as fb:
+        fcntl.ioctl(fb.fileno(), FBIOGET_VSCREENINFO, var)
+    return var
+
+
+def fb_geometry():
+    xres, yres = read_sysfs_xy("virtual_size")
+    if xres <= 0 or yres <= 0:
+        xres, yres = read_sysfs_xy("size")
+    bpp = read_sysfs_int("bits_per_pixel", 0)
+    stride = read_sysfs_int("stride", 0)
+    red = green = blue = None
+    try:
+        var = fb_var_info()
+        if xres <= 0:
+            xres = int(var.xres) or int(var.xres_virtual)
+        if yres <= 0:
+            yres = int(var.yres) or int(var.yres_virtual)
+        if bpp <= 0:
+            bpp = int(var.bits_per_pixel)
+        red, green, blue = var.red, var.green, var.blue
+    except OSError:
+        pass
+    if xres <= 0 or yres <= 0:
+        xres, yres = detect_drm_resolution()
+    if bpp <= 0:
+        bpp = 32
+    bpp_bytes = max(1, bpp // 8)
+    if stride <= 0:
+        stride = xres * bpp_bytes
+    return xres, yres, bpp, bpp_bytes, stride, red, green, blue
+
+
+def write_layout(xres: int, yres: int) -> None:
+    existing: dict[str, str] = {}
+    try:
+        with open(LAYOUT_FILE, encoding="utf-8") as lf:
+            for line in lf:
+                if "=" in line:
+                    k, _, v = line.strip().partition("=")
+                    existing[k] = v
+    except OSError:
+        pass
+    existing.update(
+        {
+            "XRES": str(xres),
+            "YRES": str(yres),
+            "ZONE_X0": str(xres * 28 // 100),
+            "ZONE_Y0": str(yres * 28 // 100),
+            "ZONE_X1": str(xres * 97 // 100),
+            "ZONE_Y1": str(yres * 74 // 100),
+        }
+    )
+    try:
+        os.makedirs("/run", exist_ok=True)
+        with open(LAYOUT_FILE, "w", encoding="utf-8") as lf:
+            for k, v in existing.items():
+                lf.write(f"{k}={v}\n")
+    except OSError:
+        pass
+
+
+def mark_bg_done() -> None:
+    try:
+        os.makedirs("/run", exist_ok=True)
+        with open(BG_DONE, "w", encoding="utf-8"):
+            pass
+    except OSError:
+        pass
+
+
+def pack_pixel(r, g, b, bpp_bytes, red, green, blue):
+    if red is not None and green is not None and blue is not None and red.length and green.length and blue.length:
+        def chan(val, bf):
+            v = val >> (8 - bf.length) if bf.length < 8 else val
+            v &= (1 << bf.length) - 1
+            return v << bf.offset
+
+        pix = chan(r, red) | chan(g, green) | chan(b, blue)
+        if bpp_bytes == 4:
+            return struct.pack("<I", pix & 0xFFFFFFFF)
+        if bpp_bytes == 3:
+            return struct.pack("<I", pix & 0xFFFFFF)[:3]
+        if bpp_bytes == 2:
+            return struct.pack("<H", pix & 0xFFFF)
+    if bpp_bytes == 4:
+        return struct.pack("4B", b, g, r, 0)
+    if bpp_bytes == 3:
+        return struct.pack("3B", b, g, r)
+    if bpp_bytes == 2:
+        pixel = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
+        return struct.pack("<H", pixel)
+    return bytes([0] * bpp_bytes)
+
+
+def pack_pixel_alt(r, g, b, bpp_bytes):
+    if bpp_bytes == 4:
+        return struct.pack("4B", r, g, b, 0)
+    if bpp_bytes == 3:
+        return struct.pack("3B", r, g, b)
+    if bpp_bytes == 2:
+        pixel = ((b >> 3) << 11) | ((g >> 2) << 5) | (r >> 3)
+        return struct.pack("<H", pixel)
+    return bytes([0] * bpp_bytes)
+
+
+def fb_clear_black(xres: int, yres: int, stride: int) -> None:
+    """Azzera tutto il framebuffer (nero). Serve prima di ridisegnare il logo."""
+    total = stride * yres
+    if total <= 0:
+        return
+    chunk = 1024 * 1024
+    zero = b"\x00"
+    with open(FB_PATH, "rb+") as fb:
+        fb.seek(0)
+        remaining = total
+        while remaining > 0:
+            n = min(remaining, chunk)
+            fb.write(zero * n)
+            remaining -= n
+        fb.flush()
+
+
+def paint(img, xres, yres, bpp_bytes, stride, packer):
+    logo_shift_left = 24
+    x_pos = max(0, (xres - img.width) // 2 - logo_shift_left)
+    y_pos = (yres - img.height) // 2
+    with open(FB_PATH, "rb+") as fb:
+        # Solo pixel del logo (read-modify-write): non azzerare tutto il fb.
+        for y in range(img.height):
+            row_off = (y_pos + y) * stride
+            fb.seek(row_off)
+            row = bytearray(fb.read(stride))
+            if len(row) < stride:
+                row = bytearray(stride)
+            for x in range(img.width):
+                r, g, b, a = img.getpixel((x, y))
+                if a < 64:
+                    continue
+                dx = x_pos + x
+                if dx < 0 or dx >= xres:
+                    continue
+                off = dx * bpp_bytes
+                if off + bpp_bytes > stride:
+                    continue
+                row[off : off + bpp_bytes] = packer(r, g, b)
+            fb.seek(row_off)
+            fb.write(row)
+
+
+def resolve_logo_path() -> str:
+    explicit = os.environ.get("QUELO_LOGO_PATH", "").strip()
+    if explicit:
+        return explicit
+    return LOGO_MENU
+
+
+def main() -> int:
+    wipe_only = "--wipe-only" in sys.argv or os.environ.get("QUELO_FB_WIPE_ONLY", "") in (
+        "1",
+        "yes",
+        "true",
+    )
+    logo_path = resolve_logo_path()
+    wipe = os.environ.get("QUELO_FB_WIPE", "") in ("1", "yes", "true")
+    if "--wipe" in sys.argv:
+        wipe = True
+    if not os.path.exists(FB_PATH):
+        return 0
+    try:
+        xres, yres, bpp, bpp_bytes, stride, red, green, blue = fb_geometry()
+    except OSError:
+        xres, yres = detect_drm_resolution()
+        write_layout(xres, yres)
+        return 1
+    write_layout(xres, yres)
+    # Solo nero: usato prima del setfont per non lasciare pixel dello splash.
+    if wipe_only:
+        try:
+            fb_clear_black(xres, yres, stride)
+            return 0
+        except OSError:
+            return 1
+    if not os.path.exists(logo_path):
+        return 0
+    if wipe:
+        try:
+            fb_clear_black(xres, yres, stride)
+        except OSError:
+            pass
+    if bpp_bytes not in (2, 3, 4):
+        return 1
+    try:
+        from PIL import Image
+    except ImportError:
+        return 1
+    try:
+        img = Image.open(logo_path).convert("RGBA")
+        scale = min(xres / img.width, yres / img.height)
+        img = img.resize((max(1, int(img.width * scale)), max(1, int(img.height * scale))), Image.Resampling.LANCZOS)
+
+        def pack_primary(r, g, b):
+            return pack_pixel(r, g, b, bpp_bytes, red, green, blue)
+
+        try:
+            paint(img, xres, yres, bpp_bytes, stride, pack_primary)
+            mark_bg_done()
+            return 0
+        except OSError:
+            paint(img, xres, yres, bpp_bytes, stride, lambda r, g, b: pack_pixel_alt(r, g, b, bpp_bytes))
+            mark_bg_done()
+            return 0
+    except Exception:
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

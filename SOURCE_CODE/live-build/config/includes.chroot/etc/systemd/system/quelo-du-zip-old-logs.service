@@ -1,0 +1,13 @@
+[Unit]
+Description=Quelo Disk Utility - comprime i log delle sessioni precedenti
+DefaultDependencies=no
+After=quelo-du-logging.service local-fs.target
+Wants=quelo-du-logging.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/quelo-du-zip-logs
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,41 @@
+#!/bin/sh
+# Quelo Disk Utility — Ethernet DHCP se cavo presente e non connesso.
+# Eventi Trixie (NetworkManager-dispatcher.8): up, down, dhcp4-change,
+# connectivity-change. Non esiste carrier-changed.
+# nmcli in background: il dispatcher non deve attendere NM (deadlock).
+INTERFACE="$1"
+ACTION="$2"
+
+[ -n "$INTERFACE" ] || exit 0
+
+case "$ACTION" in
+up | down | dhcp4-change | connectivity-change) ;;
+*)
+	exit 0
+	;;
+esac
+
+command -v nmcli >/dev/null 2>&1 || exit 0
+
+if ! nmcli -t -f DEVICE,TYPE dev status 2>/dev/null | grep -q "^${INTERFACE}:ethernet:"; then
+	exit 0
+fi
+
+STATE=$(nmcli -t -f DEVICE,TYPE,STATE dev status 2>/dev/null | grep "^${INTERFACE}:ethernet:" | cut -d: -f3)
+case "$STATE" in
+connected | connecting) exit 0 ;;
+esac
+
+if [ -f "/sys/class/net/${INTERFACE}/carrier" ]; then
+	read -r carrier <"/sys/class/net/${INTERFACE}/carrier" 2>/dev/null || carrier=0
+	[ "$carrier" = "1" ] || exit 0
+fi
+
+ETH_CON=quelo-eth-auto
+logger -t quelo-nm "dispatcher ${ACTION}: auto DHCP su ${INTERFACE}"
+(
+	nmcli -w 20 connection up id "${ETH_CON}" ifname "${INTERFACE}" >/dev/null 2>&1 ||
+		nmcli -w 20 device connect "${INTERFACE}" >/dev/null 2>&1 || true
+) &
+
+exit 0

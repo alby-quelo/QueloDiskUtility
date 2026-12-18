@@ -1,0 +1,16 @@
+[Unit]
+Description=Quelo Disk Utility — root:quelo + sudo + host key SSH (subito dopo live-config)
+DefaultDependencies=no
+After=local-fs.target live-config.service
+Before=ssh.service sshd.service basic.target quelo-du-tui.service
+Wants=live-config.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/quelo-ssh-root-setup
+TimeoutStartSec=60
+
+[Install]
+WantedBy=basic.target
+WantedBy=multi-user.target

@@ -1,0 +1,18 @@
+[Unit]
+Description=Quelo Disk Utility — richiesta esplicita reboot dopo creazione QUELO-DATA
+DefaultDependencies=no
+After=quelo-du-ensure-data.service getty@tty1.service
+Before=quelo-du-tui.service
+ConditionPathExists=/run/quelo-du/need-reboot-prompt
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/quelo-du-reboot-prompt
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TimeoutStartSec=infinity
+# Nessun [Install]: la TUI gestisce il reboot prompt. Non abilitare.

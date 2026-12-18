@@ -1,0 +1,28 @@
+#!/bin/sh
+# Quelo Disk Utility — rimuove i residui del test "dischi finti"
+# (quelo-test-disks) che possono restare nel chroot dalla cache.
+# Il servizio/binario non sono piu' nei sorgenti, ma la cache riusata dalla
+# build li puo' ancora contenere (es. loop1/loop2 da 2G).
+set -e
+
+echo "[quelo] Rimozione residui quelo-test-disks (cache chroot)..."
+
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl disable quelo-test-disks.service 2>/dev/null || true
+fi
+rm -f /usr/local/bin/quelo-test-disks
+rm -f /etc/systemd/system/quelo-test-disks.service
+rm -f /lib/systemd/system/quelo-test-disks.service
+find /etc/systemd/system -type l -name 'quelo-test-disks.service' -delete 2>/dev/null || true
+rm -rf /run/quelo-du/test-disks
+
+# Se resta qualcosa, la build si ferma: non deve tornare in ISO.
+if [ -e /usr/local/bin/quelo-test-disks ] || \
+   [ -e /etc/systemd/system/quelo-test-disks.service ] || \
+   [ -e /lib/systemd/system/quelo-test-disks.service ] || \
+   find /etc/systemd/system -type l -name 'quelo-test-disks.service' -print -quit | grep -q .; then
+  echo "[quelo-test-disks] ERRORE: residui ancora presenti nel chroot" >&2
+  exit 1
+fi
+
+echo "[quelo] quelo-test-disks: residui rimossi."

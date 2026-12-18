@@ -1,0 +1,89 @@
+QUELO DISK UTILITY 1.0-rc1
+Disk and network utility for the console: partitioning, cloning,
+backup and restore, diagnostics. Live from a USB stick, no desktop.
+
+==============================================================
+CREDITS
+==============================================================
+
+CORRADO GUZZANTI
+  Creator of the "Quelo" character, who inspired the name and
+  logo of this distribution.
+
+THIRD-PARTY SOFTWARE (beyond the Debian core)
+  Format: NAME - use in Quelo Disk Utility
+
+Debian GNU/Linux (trixie)
+  Base operating system, kernel, systemd, live-boot/live-config
+  https://www.debian.org/
+
+exfat-resize 2.0.1 - exFAT filesystem growth (MIT)
+  Richard Huveneers - https://github.com/huven/exfat-resize
+
+fatresize-quelo - FAT filesystem resize (GPLv3)
+  patched fork of fatresize 1.0.4 by Anton D. Kachalov
+  https://github.com/ya-mouse/fatresize
+
+Quelo Connect (nossh-agent) - outbound remote assistance
+  Alberto Frosio - free non-commercial use license
+
+Disk, filesystem, backup and diagnostics tools (Debian packages):
+  parted, gdisk, fdisk, testdisk, e2fsprogs, ntfs-3g, dosfstools,
+  exfatprogs, btrfs-progs, xfsprogs, lvm2, mdadm, cryptsetup,
+  dislocker, chntpw, rsync, restic, partclone, partimage, gddrescue,
+  nwipe, zerofree, smartmontools, nvme-cli, hdparm, ...
+
+Network and connectivity: NetworkManager, ModemManager,
+  wpa_supplicant, usb_modeswitch, ppp, nftables, msmtp, OpenSSH
+
+Hardware firmware (Debian firmware-* packages and microcode):
+  Intel, AMD, Broadcom, Realtek, Qualcomm/Atheros, MediaTek, ...
+  Broadcom b43/b43legacy blobs are downloaded at build time by the
+  Debian packages firmware-b43*-installer.
+
+Interface: Python 3, Pillow (python3-pil), pyte
+  https://www.python.org/ - https://python-pillow.org/
+
+Boot and ISO: GRUB, ISOLINUX, xorriso, Debian live-build
+  https://www.gnu.org/software/grub/
+
+--------------------------------------------------------------
+QUELO DISK UTILITY (menus, scripts, engines, docs, branding)
+  Original project - see Licenses.
+
+Full package lists are in /usr/share/doc (each package's copyright
+file) on the live system.
+
+==============================================================
+LICENSES
+==============================================================
+
+OPERATING SYSTEM - DEBIAN
+  Quelo Disk Utility is based on Debian GNU/Linux (trixie).
+  The OS and its packages follow the Debian Free Software
+  Guidelines (DFSG); each package's license is in
+  /usr/share/doc/<package>/copyright.
+  https://www.debian.org/social_contract
+
+THIRD-PARTY SOFTWARE (summary)
+  exfat-resize            -> MIT (text: exfat-resize.LICENSE)
+  fatresize-quelo         -> GPLv3 (text: fatresize-quelo.LICENSE)
+  nossh-agent (Quelo Connect) -> non-commercial use license
+                            (text: nossh-agent.LICENSE)
+  Debian packages         -> various licenses: GPL, LGPL, BSD, MIT,
+                            Apache, Artistic... (see copyright)
+  Firmware and microcode  -> vendor licenses (Debian
+                            non-free-firmware / contrib section)
+
+QUELO DISK UTILITY - ORIGINAL PROJECT
+  Original menus, scripts, engines, documentation and branding
+  of Quelo Disk Utility:
+
+    Creative Commons Attribution-NonCommercial 4.0 International
+    (CC BY-NC 4.0)
+    https://creativecommons.org/licenses/by-nc/4.0/
+
+    Allowed: use, modification and sharing with attribution.
+    Not allowed: commercial use without authorization.
+
+  Quelo Disk Utility project Copyright - Alberto Frosio (Alby)

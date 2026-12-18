@@ -1,0 +1,157 @@
+#!/bin/bash
+# Finalizza la cartella LOG_* della sessione su QUELO-DATA (reboot/spegnimento).
+set -uo pipefail
+
+. /usr/local/lib/quelo-du/quelo-du-data-lib.sh
+
+# Fuso PRIMA di qualunque data: il flush gira anche ALL'AVVIO e può
+# essere lui a creare la cartella del bundle. Senza questo, il nome usciva in UTC
+# (es. LOG_20261024-195643 per un avvio alle 21:56) e anche FLUSHED.txt era in UTC.
+quelo_tz_ensure_system 2>/dev/null || true
+
+FLUSH_STAMP=$(quelo_log_stamp)
+HOST=$(quelo_log_hostname)
+SESSION=""
+RUN_DIR="/run/quelo-du"
+STAMP=""
+BUNDLE=""
+SYS_DIR=""
+
+# La TUI resta sulla scritta "Esecuzione in corso" mentre questo script gira.
+# Per sapere DOVE si e' fermato se qualcosa si incastra, ogni fase scrive il
+# proprio nome in un file che la TUI legge e mostra. Se il file non c'e' o non
+# e' scrivibile, pazienza: si perde solo l'informazione, non il funzionamento.
+PHASE_FILE="/run/quelo-du/flush-phase"
+# Tempi delle fasi (ms), scritti NEL bundle: e' la sola cosa che dice dove
+# vanno i secondi allo spegnimento quando il supporto e' saturo di scritture.
+# Se il file non si riesce a scrivere si perde solo la misura, non il flush.
+TIMINGS=()
+PH_NAME=""
+PH_T0=0
+set_phase() {
+  local name="$1" t
+  t="$(quelo_ms_now)"
+  printf '%s\n' "${name}" >"${PHASE_FILE}" 2>/dev/null || true
+  if [[ -n "${PH_NAME}" ]]; then
+    TIMINGS+=("$(printf '%-30s %9s ms' "${PH_NAME}" "$((t - PH_T0))")")
+  fi
+  PH_NAME="${name}"
+  PH_T0="${t}"
+}
+
+# Scrive/riscrive flush-timings.txt nel bundle. Best effort: non decide nulla.
+dump_timings() {
+  local dest="${1:-}"
+  [[ -n "${dest}" ]] || return 0
+  (( ${#TIMINGS[@]} > 0 )) || return 0
+  mkdir -p "${dest}" 2>/dev/null || return 0
+  {
+    printf 'Quelo Disk Utility — tempi del flush\n'
+    printf 'avvio: %s\n' "${FLUSH_STAMP}"
+    printf 'ora:   %s\n' "$(quelo_date -Iseconds)"
+    printf 'host:  %s\n' "${HOST}"
+    printf 'pid:   %s\n' "$$"
+    printf '\n'
+    printf '%s\n' "${TIMINGS[@]}"
+  } >"${dest}/flush-timings.txt" 2>/dev/null || true
+}
+
+fail() {
+  set_phase "errore"
+  dump_timings "${BUNDLE}"
+  echo "$*" >&2
+  exit "${2:-1}"
+}
+
+set_phase "cerco la partizione dati"
+if ! quelo_find_data_device >/dev/null 2>&1; then
+  fail "Partizione ${QUELO_DU_DATA_LABEL} assente: non è stata creata o non è visibile sul disco live USB." 2
+fi
+
+set_phase "monto QUELO-DATA"
+mkdir -p "${QUELO_DU_DATA_MNT}"
+if ! quelo_mount_data; then
+  fail "Partizione ${QUELO_DU_DATA_LABEL} presente ma mount su ${QUELO_DU_DATA_MNT} fallito (filesystem corrotto o bus USB)." 3
+fi
+
+# Montata non basta: se la exFAT e' rimontata in sola lettura tutte le
+# scritture qui sotto fallirebbero una per una e si arriverebbe a exit 0,
+# con la TUI che scrive «Log salvati correttamente» senza aver salvato
+# niente. Meglio dirlo, e dire dove sono i log.
+set_phase "prova di scrittura"
+RAM_DIR=""
+if ! quelo_data_try_rw; then
+  RAM_DIR=$(cat "${RUN_DIR}/log-session" 2>/dev/null || true)
+  fail "Partizione ${QUELO_DU_DATA_LABEL} montata ma in SOLA LETTURA.
+Succede dopo un errore di I/O o un reset del bus USB.
+I log di questa sessione sono in memoria, qui:
+${RAM_DIR:-${QUELO_DU_LOGS_TMP}}
+Spegnendo si perdono." 4
+fi
+
+set_phase "layout e cartella del bundle"
+quelo_write_data_layout "${QUELO_DU_DATA_MNT}"
+LOG_ROOT=$(quelo_logs_root "${QUELO_DU_DATA_MNT}")
+
+STAMP=$(quelo_log_session_stamp 2>/dev/null || quelo_log_stamp)
+HOST=$(cat "${RUN_DIR}/log-session-host" 2>/dev/null || quelo_log_hostname)
+SESSION=$(cat "${RUN_DIR}/log-session" 2>/dev/null || true)
+
+BUNDLE=$(quelo_log_folder_path "${LOG_ROOT}" "${STAMP}" "${HOST}")
+mkdir -p "${BUNDLE}"
+
+# Copia contenuto sessione (anche da /tmp) nella cartella LOG_* su exFAT.
+set_phase "copio i log della sessione"
+if [[ -n "${SESSION}" && -d "${SESSION}" && "${SESSION}" != "${BUNDLE}" ]]; then
+  cp -a "${SESSION}/." "${BUNDLE}/" 2>/dev/null || true
+fi
+
+SYS_DIR=$(quelo_log_category_dir "${BUNDLE}" "system")
+mkdir -p "${SYS_DIR}"
+
+set_phase "fermo il journal"
+if [[ -f "${SYS_DIR}/journal-follow.pid" ]]; then
+  quelo_log_journal_follow_stop "${SYS_DIR}"
+fi
+
+set_phase "raccolgo i log completi"
+quelo_collect_complete_logs "${BUNDLE}" final
+set_phase "scrivo il manifest"
+quelo_log_write_manifest "${BUNDLE}" "${STAMP}" "${HOST}"
+
+{
+  echo "flush: ${FLUSH_STAMP}"
+  echo "timezone: $(quelo_tz_name)"
+  quelo_date -Iseconds
+  echo "bundle: ${BUNDLE}"
+  echo "hostname: ${HOST}"
+} >"${BUNDLE}/FLUSHED.txt"
+
+echo "${BUNDLE}" >"${RUN_DIR}/log-session"
+
+set_phase "scrivo i tempi"
+# Prima del sync: cosi' il file dei tempi viene sincronizzato insieme al resto.
+dump_timings "${BUNDLE}"
+
+set_phase "sincronizzo sul disco"
+# Solo il filesystem che contiene il bundle. Un `sync` senza argomenti aspetta
+# ANCHE le scritture fatte altrove (es. decine di GB di backup su un altro
+# disco) e lo spegnimento resta appeso per minuti sulla scritta "sincronizzo
+# sul disco", senza che l'utente sappia perche'. `sync` globale solo come
+# ripiego, con l'esito loggato (regola: mai buttare un errore).
+sync_rc=0
+sync_err="$(sync -f "${BUNDLE}" 2>&1)" || sync_rc=$?
+quelo_du_log quelo-du-flush-logs "sync mirato ${BUNDLE}: rc=${sync_rc}${sync_err:+ ${sync_err}}"
+if ((sync_rc != 0)); then
+  sync
+  sync
+fi
+
+set_phase "fatto"
+# Ultimo giro: ora il file contiene anche il sync e "fatto". Si sincronizza
+# solo lui (pochi byte), prima che il supporto venga smontato.
+dump_timings "${BUNDLE}"
+sync -f "${BUNDLE}" 2>/dev/null || true
+quelo_du_log quelo-du-flush-logs "OK -> ${BUNDLE}"
+printf 'LOG COMPLETI salvati in:\n%s\n' "${BUNDLE}"
+exit 0

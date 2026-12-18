@@ -1,0 +1,14 @@
+[Unit]
+Description=Quelo Disk Utility — avvia TUI su tty1 dopo live-config
+# Ferma splash → wipe fb → font TUI → logo-menu → TUI (niente tocchi a metà splash).
+After=live-config.service quelo-du-fb-setup.service quelo-du-boot-splash.service
+Before=getty@tty1.service getty.target
+Wants=quelo-du-fb-setup.service quelo-nm-eth-autoconnect.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/quelo-du-start-tui
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

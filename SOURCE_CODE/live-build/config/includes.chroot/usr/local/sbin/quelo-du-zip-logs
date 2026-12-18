@@ -1,0 +1,75 @@
+#!/bin/bash
+# All ACCENSIONE: comprime in .zip le cartelle LOG_* delle sessioni PRECEDENTI
+# e cancella ogni cartella compressa, INTERA. Mai quella in uso, mai gli zip.
+# Nome dello zip = nome della cartella che contiene (quindi il SUO timestamp).
+# Best effort: exit 0 sempre, non blocca l avvio. Ogni esito va nel journal.
+set -uo pipefail
+
+. /usr/local/lib/quelo-du/quelo-du-data-lib.sh
+
+# Attesa voluta: quelo-du-logging.service deve aver finito di
+# creare la cartella della sessione PRIMA che parta la compressione delle vecchie.
+sleep 30
+
+quelo_tz_ensure_system 2>/dev/null || true
+log() { logger -t quelo-zip-logs "$*" 2>/dev/null || true; }
+
+command -v zip >/dev/null 2>&1 || { log "zip assente"; exit 0; }
+quelo_find_data_device >/dev/null 2>&1 || { log "nessuna partizione dati"; exit 0; }
+mkdir -p "${QUELO_DU_DATA_MNT}" 2>/dev/null || true
+quelo_mount_data >/dev/null 2>&1 || { log "QUELO-DATA non montata"; exit 0; }
+quelo_data_try_rw >/dev/null 2>&1 || { log "QUELO-DATA in sola lettura"; exit 0; }
+
+LOG_ROOT="$(quelo_logs_root "${QUELO_DU_DATA_MNT}" 2>/dev/null || true)"
+[[ -n "${LOG_ROOT}" && -d "${LOG_ROOT}" ]] || { log "cartella logs assente"; exit 0; }
+
+# Cartella della sessione IN CORSO: esclusa sempre (per nome, non serve che esista).
+CUR_HOST="$(cat /run/quelo-du/log-session-host 2>/dev/null || quelo_log_hostname)"
+CUR="$(quelo_log_folder_path "${LOG_ROOT}" "$(quelo_log_session_stamp)" "${CUR_HOST}" 2>/dev/null || true)"
+CUR_NAME="$(basename "${CUR}")"
+log "sessione in corso (esclusa): ${CUR_NAME}"
+
+shopt -s nullglob
+for dir in "${LOG_ROOT}"/LOG_*/; do
+  [[ -d "${dir}" ]] || continue
+  name="$(basename "${dir}")"
+  if [[ -n "${CUR_NAME}" && "${name}" == "${CUR_NAME}" ]]; then
+    log "salto la sessione in corso: ${name}"
+    continue
+  fi
+  zpath="${LOG_ROOT}/${name}.zip"
+  if [[ -e "${zpath}" ]]; then
+    # Zip gia esistente per questa sessione: non lo tocco e non cancello nulla.
+    log "zip gia presente (${name}.zip): cartella lasciata com e"
+    continue
+  fi
+  rc=0
+  ( cd "${LOG_ROOT}" && zip -r -q "${name}.zip" "${name}" ) || rc=$?
+  if (( rc != 0 )); then
+    log "zip FALLITO (rc=${rc}) per ${name}: cartella intatta"
+    rm -f "${zpath}" 2>/dev/null || true
+    continue
+  fi
+  if ! unzip -t -qq "${zpath}" >/dev/null 2>&1; then
+    log "zip NON valido ${name}.zip: cartella intatta"
+    rm -f "${zpath}" 2>/dev/null || true
+    continue
+  fi
+  nfiles="$(unzip -Z1 "${zpath}" 2>/dev/null | grep -v '/$' | head -1 | wc -l)"
+  if (( nfiles == 0 )); then
+    log "zip VUOTO ${name}.zip: cartella intatta"
+    rm -f "${zpath}" 2>/dev/null || true
+    continue
+  fi
+  # Verificato: si cancella la CARTELLA INTERA (non solo il contenuto).
+  rmc=0
+  rm -rf "${dir}" 2>/dev/null || rmc=$?
+  if [[ -d "${dir}" ]]; then
+    log "ATTENZIONE: cartella ${name} non cancellata (rm rc=${rmc})"
+  else
+    log "OK ${name} -> ${name}.zip, cartella cancellata"
+  fi
+done
+
+sync -f "${LOG_ROOT}" 2>/dev/null || sync 2>/dev/null || true
+exit 0

@@ -1,0 +1,37 @@
+desktop-image: "../splash.png"
+desktop-color: "#000000"
+title-color: "#ffffff"
+title-font: "Unifont Regular 28"
+title-text: ""
+message-font: "Unifont Regular 28"
+terminal-font: "Unifont Regular 28"
+
++ boot_menu {
+        left = 48%
+        width = 48%
+        top = 38%
+        height = 45%
+        item_color = "#00dd00"
+	item_font = "Unifont Regular 28"
+        selected_item_color = "#ffffff"
+	selected_item_font = "Unifont Regular 28"
+        selected_item_bg_color = "#004400"
+        item_height = 28
+        item_padding = 0
+        item_spacing = 4
+	icon_width = 0
+	icon_heigh = 0
+	item_icon_space = 0
+}
+
++ label {
+        id = "__timeout__"
+        left = 48%
+        top = 100%-240
+        width = 48%
+        height = 28
+        text = "%d s"
+        align = "center"
+        color = "#00dd00"
+        font = "Unifont Regular 28"
+}

@@ -1,0 +1,39 @@
+# Quelo Disk Utility — USB networking (rescue dongles)
+# Goal: if onboard NIC is dead, a USB Ethernet / Wi-Fi / WWAN (LTE/5G) stick must work
+# without carrying a suitcase of drivers.
+#
+# USB Ethernet: mostly in-kernel (asix, ax88179_178a, r8152, cdc_ether, cdc_ncm, rndis_host).
+# Extra blobs already covered by 10-network-firmware (esp. firmware-realtek for RTL815x,
+# firmware-ath9k-htc / carl9170 for USB Wi-Fi).
+#
+# USB WWAN/LTE/5G: ModemManager stack + modeswitch + QMI/MBIM CLI.
+
+# Flip-flop USB sticks (storage -> modem/net)
+usb-modeswitch
+usb-modeswitch-data
+
+# Mobile broadband (2G/3G/4G/5G) USB dongles and modules
+modemmanager
+libqmi-utils
+libmbim-utils
+mobile-broadband-provider-info
+ppp
+gobi-loader
+
+# Practical connection management from TUI/CLI (nmcli) for USB eth/wifi/wwan
+network-manager
+
+# Wi-Fi client (DHCP è di NetworkManager, non dhcpcd.service)
+wpasupplicant
+dhcpcd-base
+
+# Diagnostics / bring-up helpers
+usbutils
+ethtool
+iw
+rfkill
+iputils-ping
+iproute2
+
+# Data/ora da rete (BIOS scarico): systemd-timesyncd + pool IT
+systemd-timesyncd

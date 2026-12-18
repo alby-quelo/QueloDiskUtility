@@ -1,0 +1,39 @@
+#!/bin/bash
+# Riferimento lb config (la build reale è SOURCE_CODE/build.sh).
+# Distribuzione: trixie (DiskUtility; non sid).
+set -euo pipefail
+
+LB="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=../scripts/quelo-live-params.sh
+. "${LB}/scripts/quelo-live-params.sh"
+quelo_load_params "${LB}"
+chmod +x "${LB}/scripts/quelo-align-source.sh" "${LB}/scripts/quelo-live-params.sh"
+
+echo "Configuring live-build for Quelo Disk Utility v${QUELO_VERSION} (trixie)..."
+
+cd "${LB}"
+lb config noauto \
+	--distribution trixie \
+	--archive-areas "main contrib non-free non-free-firmware" \
+	--bootloaders "grub-pc grub-efi" \
+	--bootappend-live "${QUELO_BOOTAPPEND_LIVE}" \
+	--bootappend-live-failsafe "${QUELO_BOOTAPPEND_FAILSAFE}" \
+	--iso-volume "${QUELO_ISO_VOLUME}" \
+	--image iso-hybrid \
+	--architectures amd64 \
+	--linux-flavours amd64 \
+	--cache true \
+	--cache-packages true \
+	--cache-stages bootstrap,chroot \
+	--debian-installer none \
+	--apt-recommends false \
+	--firmware-chroot false \
+	--firmware-binary false \
+	--debootstrap-options "--variant=minbase" \
+	"${@}"
+
+"${LB}/scripts/quelo-align-source.sh" after-config
+
+echo "Live-build configured (trixie amd64 iso-hybrid) v${QUELO_VERSION}."
+echo "Boot: BIOS/Legacy (grub-pc) + UEFI (grub-efi)"
+echo "ISO volume: ${QUELO_ISO_VOLUME}  file: ${QUELO_ISO_FILENAME}"

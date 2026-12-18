@@ -1,0 +1,12 @@
+[Unit]
+Description=Quelo-DiskUtility — UAS dopo l'avvio (dischi USB/SATA)
+After=systemd-udevd.service local-fs.target
+Before=quelo-du-start-tui.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/quelo-uas-after-boot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

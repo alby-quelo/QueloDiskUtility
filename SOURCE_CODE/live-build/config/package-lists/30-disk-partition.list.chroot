@@ -1,0 +1,11 @@
+# Quelo Disk Utility — partition table tools
+parted
+gdisk
+fdisk
+util-linux
+kpartx
+gpart
+testdisk
+# NB: fatresize NON piu' installato: e' rotto (1.1.x perde la cifra della
+# partizione e riscrive la tabella). Si usa il binario vendored fatresize-quelo
+# in usr/local/sbin (fork 1.0.4 patchato, fs-only).

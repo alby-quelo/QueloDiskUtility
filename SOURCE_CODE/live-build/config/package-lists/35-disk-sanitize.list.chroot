@@ -1,0 +1,4 @@
+# Quelo Disk Utility — destructive sanitize tools (use with extreme care)
+nwipe
+zerofree
+coreutils

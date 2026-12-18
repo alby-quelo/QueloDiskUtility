@@ -1,0 +1,413 @@
+#!/usr/bin/python3
+"""Quelo Disk Utility — quelo-session: supervisore della TUI su tty1.
+
+Trasparente: TUI su un pty, specchiata su tty1.
+Aggancio REMOTO via socket Unix:
+  - socket /run/quelo-du/remote.sock (0600, solo root);
+  - `remote` riceve l'istantanea dello schermo (da /dev/vcsa1) e poi lo
+    streaming vivo; mentre e' agganciato la tastiera di tty1 e' IGNORATA;
+  - detach = chiusura del socket (Alt+esc lato client o caduta SSH):
+    tastiera restituita, TUI DOV'E' (nessuna navigazione, nessuna interruzione);
+  - `DETACH` da una seconda connessione stacca il client agganciato (stop-remote).
+
+Bypass: se esiste /etc/quelo-du/no-session si esegue quelo-tui diretto.
+Log: tag quelo-session / quelo-remote — avvio, dimensioni, aggancio,
+detach con motivo, errori. Mai segreti.
+"""
+import fcntl
+import os
+import pty
+import select
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import termios
+
+TAG = "quelo-session"
+TAG_R = "quelo-remote"
+TTY = "/dev/tty1"
+TUI = "/usr/local/bin/quelo-tui"
+BYPASS = "/etc/quelo-du/no-session"
+SOCK = "/run/quelo-du/remote.sock"
+VC = "/dev/vcsa1"
+
+_CHILD = 0
+_CLIENT = None
+
+
+def _log(tag, msg):
+    try:
+        subprocess.run(["logger", "-t", tag, "--", msg], check=False)
+    except Exception:
+        pass
+
+
+def log(msg):
+    _log(TAG, msg)
+
+
+def logr(msg):
+    _log(TAG_R, msg)
+
+
+def tty_size(fd):
+    try:
+        return struct.unpack("HHHH", fcntl.ioctl(fd, termios.TIOCGWINSZ, b"\0" * 8))
+    except OSError:
+        return (0, 0, 0, 0)
+
+
+def snapshot_ansi(trasparente=False):
+    """Istantanea dello schermo da /dev/vcsa1 in ANSI (16 colori VGA).
+    Ritorna (bytes, motivo_se_vuota).
+
+    trasparente=True: il fondo nero diventa "predefinito" (49) invece di 40.
+    Serve ai terminali che disegnano un'immagine DIETRO al testo (kitty): cosi'
+    l'istantanea non cancella lo sfondo.
+    """
+    try:
+        with open(VC, "rb") as fp:
+            hdr = fp.read(4)
+            if len(hdr) < 4:
+                return b"", "header corto"
+            rows, cols = hdr[0], hdr[1]
+            if rows == 0 or cols == 0:
+                return b"", "dimensioni zero"
+            data = fp.read(rows * cols * 2)
+    except OSError as exc:
+        return b"", str(exc)
+    out = [b"\x1b[0m\x1b[2J\x1b[H"]
+    cur = None
+    for r in range(rows):
+        base = r * cols * 2
+        # Riga posizionata in modo assoluto: il \r\n di fine riga faceva
+        # scorrere il terminale di una riga e tutto andava fuori registro
+        # (righe doppie sul client).
+        if r:
+            out.append(b"\x1b[%d;1H" % (r + 1))
+        for c in range(cols):
+            i = base + c * 2
+            code = data[i] if i < len(data) else 0x20
+            attr = data[i + 1] if i + 1 < len(data) else 0x07
+            if attr != cur:
+                fg = attr & 0x0F
+                bg = (attr >> 4) & 0x07
+                sgr = (90 + (fg & 7)) if fg > 7 else (30 + fg)
+                # Fondo nero come "predefinito" (49) quando il client ha uno
+                # sfondo immagine (kitty): altrimenti il nero coprirebbe il logo.
+                out.append(b"\x1b[%d;%dm"
+                           % (sgr, 49 if (trasparente and bg == 0) else 40 + bg))
+                cur = attr
+            # La console memorizza i caratteri come codici CP437: i riquadri di
+            # mc (0xB3, 0xC4, 0xDA...) in UTF-8 sarebbero byte NON validi, e il
+            # client li scarta scomponendo lo schermo. Qui si
+            # traduce: la stringa va solo al client, sulla macchina non cambia nulla.
+            if code == 0:
+                ch = b" "
+            elif code < 0x80:
+                ch = bytes((code,))
+            else:
+                ch = bytes((code,)).decode("cp437", "replace").encode("utf-8")
+            out.append(ch)
+        out.append(b"\x1b[0m")
+        cur = None
+    out.append(b"\x1b[0m")
+    return b"".join(out), ""
+
+
+# ==== PARTE 2 ====
+def main():
+    global _CHILD, _CLIENT
+    pid = 0
+    if os.path.exists(BYPASS):
+        log("bypass: %s presente — exec diretto di %s" % (BYPASS, TUI))
+        try:
+            os.execv(TUI, [TUI])
+        except OSError as exc:
+            log("ERRORE exec %s: %s" % (TUI, exc))
+            return 1
+    try:
+        ttyfd = os.open(TTY, os.O_RDWR | os.O_NOCTTY)
+    except OSError as exc:
+        log("ERRORE apertura %s: %s" % (TTY, exc))
+        return 1
+    rows, cols = tty_size(ttyfd)[:2]
+
+    # tty1 in raw, come quando la TUI scriveva direttamente sulla console:
+    # senza, i tasti restano nel buffer canonico (servirebbe Invio a ogni
+    # tasto) e li stampa la line discipline (eco doppia sul video).
+    # Ripristinato all'uscita, cosi' getty/shell ritrovano il terminale normale.
+    tty_saved = ""
+    try:
+        tty_saved = subprocess.run(
+            ["stty", "-F", TTY, "-g"], stdout=subprocess.PIPE,
+            check=False).stdout.decode().strip()
+        rc_raw = subprocess.run(
+            ["stty", "-F", TTY, "-icanon", "-echo", "-ixon",
+             "min", "1", "time", "0"], check=False).returncode
+        log("tty1: raw (stty rc=%d)" % rc_raw)
+    except Exception as exc:
+        log("tty1: raw non impostato: %s" % exc)
+
+    # Socket di aggancio (step 2). Stale rimosso; 0600 = solo root.
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        os.makedirs(os.path.dirname(SOCK), 0o755, exist_ok=True)
+        try:
+            os.unlink(SOCK)
+        except FileNotFoundError:
+            pass
+        srv.bind(SOCK)
+        os.chmod(SOCK, 0o600)
+        srv.listen(4)
+    except OSError as exc:
+        log("ERRORE socket %s: %s — si prosegue SENZA remote" % (SOCK, exc))
+        srv.close()
+        srv = None
+
+    pid, master = pty.fork()
+    if pid == 0:
+        os.environ.setdefault("TERM", "linux")
+        try:
+            os.environ["QUELO_TUI_OUT"] = os.ttyname(0)
+        except OSError:
+            pass
+        try:
+            os.execv(TUI, [TUI])
+        except OSError as exc:
+            log("ERRORE exec %s: %s" % (TUI, exc))
+            os._exit(127)
+    _CHILD = pid
+    try:
+        fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+    except OSError:
+        pass
+    log("avvio: tui(pid=%d) su pty, %s %dx%d, socket %s"
+        % (pid, TTY, cols, rows, SOCK if srv else "assente"))
+
+    stop = {"sig": 0}
+
+    def on_signal(signum, _frame):
+        stop["sig"] = signum
+
+    def on_winch(_signum, _frame):
+        r, c = tty_size(ttyfd)[:2]
+        try:
+            fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", r, c, 0, 0))
+        except OSError:
+            pass
+        log("SIGWINCH: %s %dx%d" % (TTY, c, r))
+
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, on_signal)
+    signal.signal(signal.SIGWINCH, on_winch)
+
+    def detach(motivo):
+        global _CLIENT
+        if _CLIENT is None:
+            return
+        try:
+            _CLIENT.close()
+        except OSError:
+            pass
+        _CLIENT = None
+        log("detach: %s — tastiera locale restituita, TUI invariata" % motivo)
+        logr("detach: %s" % motivo)
+
+    def try_attach(conn):
+        global _CLIENT
+        conn.settimeout(2.0)
+        buf = b""
+        try:
+            while b"\n" not in buf and len(buf) < 256:
+                chunk = conn.recv(256)
+                if not chunk:
+                    break
+                buf += chunk
+        except OSError as exc:
+            log("aggancio: errore lettura handshake: %s" % exc)
+            conn.close()
+            return
+        line = buf.split(b"\n", 1)[0].decode("utf-8", "replace").strip()
+        parts = line.split()
+        if parts[:1] == ["SNAP"]:
+            # Istantanea ANSI su richiesta, su una connessione a parte: serve al
+            # client per ridisegnare il testo dopo un'immagine SIXEL.
+            snap_req, why_req = snapshot_ansi()
+            try:
+                conn.sendall(("SNAPLEN %d\n" % len(snap_req)).encode())
+                if snap_req:
+                    conn.sendall(snap_req)
+            except OSError as exc:
+                log("istantanea su richiesta: invio fallito: %s" % exc)
+            conn.close()
+            if why_req:
+                log("istantanea su richiesta non disponibile (%s): %s"
+                    % (VC, why_req))
+            else:
+                logr("istantanea ANSI su richiesta: %d byte" % len(snap_req))
+            return
+        if parts[:1] == ["DETACH"]:
+            had = _CLIENT is not None
+            detach("richiesto da stop-remote")
+            try:
+                conn.sendall(b"OK detach " + (b"done" if had else b"none") + b"\n")
+            except OSError:
+                pass
+            conn.close()
+            return
+        if parts[:1] != ["HELLO"]:
+            log("aggancio: handshake non valido (%r) — chiuso" % line[:60])
+            conn.close()
+            return
+        # HELLO 1 <cols> <rows> [SKIP]: i due numeri sono parts[2] e parts[3]
+        # (con parts[3]/parts[4] il log diceva "client 55x0").
+        ccols = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
+        crows = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 0
+        if _CLIENT is not None:
+            try:
+                conn.sendall(b"BUSY\n")
+            except OSError:
+                pass
+            conn.close()
+            logr("aggancio rifiutato: sessione gia' agganciata (%dx%d)" % (ccols, crows))
+            return
+        # SKIP: il client ha gia' mostrato l'istantanea SIXEL, quindi non gli si
+        # manda quella ANSI che ridipingerebbe lo schermo sopra l'immagine.
+        skip_snap = "SKIP" in parts[4:]
+        # TRASPARENTE: il client ha uno sfondo immagine (kitty) -> fondo nero
+        # "predefinito", cosi' l'istantanea non copre il logo.
+        trasparente = "TRASPARENTE" in parts[4:]
+        if skip_snap:
+            snap = b""
+            logr("istantanea ANSI saltata: il client ha gia' mostrato l'immagine")
+        else:
+            snap, why = snapshot_ansi(trasparente)
+            if why:
+                log("istantanea NON disponibile (%s): %s — aggancio dal vivo"
+                    % (VC, why))
+        conn.settimeout(None)
+        try:
+            conn.sendall(("OK %d %d %d\n" % (cols, rows, len(snap))).encode())
+            if snap:
+                conn.sendall(snap)
+        except OSError as exc:
+            log("aggancio: invio istantanea fallito: %s" % exc)
+            conn.close()
+            return
+        _CLIENT = conn
+        log("aggancio: client %dx%d, console %dx%d, istantanea %d byte"
+            % (ccols, crows, cols, rows, len(snap)))
+        logr("aggancio: client %dx%d, console %dx%d" % (ccols, crows, cols, rows))
+
+    reason = "sconosciuto"
+    while True:
+        if stop["sig"]:
+            reason = "segnale %d" % stop["sig"]
+            break
+        watch = [master, ttyfd] + ([srv] if srv is not None else [])
+        if _CLIENT is not None:
+            watch.append(_CLIENT)
+        try:
+            rlist, _, _ = select.select(watch, [], [], 0.5)
+        except InterruptedError:
+            continue
+        except OSError as exc:
+            reason = "select: %s" % exc
+            break
+        if srv is not None and srv in rlist:
+            try:
+                conn, _ = srv.accept()
+            except OSError as exc:
+                log("accept fallito: %s" % exc)
+                conn = None
+            if conn is not None:
+                try_attach(conn)
+        if master in rlist:
+            try:
+                data = os.read(master, 65536)
+            except OSError:
+                data = b""
+            if not data:
+                reason = "tui terminata (EOF pty)"
+                break
+            try:
+                os.write(ttyfd, data)
+            except OSError as exc:
+                reason = "scrittura %s: %s" % (TTY, exc)
+                break
+            if _CLIENT is not None:
+                try:
+                    _CLIENT.sendall(data)
+                except OSError as exc:
+                    detach("invio al client fallito (%s)" % exc)
+        if _CLIENT is not None and _CLIENT in rlist:
+            try:
+                data = _CLIENT.recv(65536)
+            except OSError:
+                data = b""
+            if not data:
+                detach("client disconnesso (Alt+esc o caduta)")
+            else:
+                try:
+                    os.write(master, data)
+                except OSError as exc:
+                    detach("scrittura pty fallita (%s)" % exc)
+        if ttyfd in rlist:
+            try:
+                data = os.read(ttyfd, 4096)
+            except OSError:
+                data = b""
+            if not data:
+                reason = "EOF su %s" % TTY
+                break
+            if _CLIENT is None:
+                try:
+                    os.write(master, data)
+                except OSError:
+                    pass
+            # se agganciati: i byte vengono letti e SCARTATI (tastiera bloccata)
+
+    detach("uscita supervisore")
+    # Il motivo va scritto SUBITO: prima veniva loggato solo dopo la waitpid,
+    # e se la TUI restava viva la waitpid non tornava mai — il journal non
+    # diceva nulla e il guasto era invisibile.
+    log("fine: motivo=%s" % reason)
+    # tty1 torna com'era: se resta nel raw del supervisore, la shell o il getty
+    # che subentrano si trovano un terminale senza eco.
+    if tty_saved:
+        try:
+            subprocess.run(["stty", "-F", TTY, tty_saved], check=False)
+        except Exception as exc:
+            log("tty1: ripristino fallito: %s" % exc)
+    # Socket chiuso e rimosso PRIMA dell'attesa: se resta in ascolto i client
+    # si connettono e restano appesi a un OK che non arrivera' mai.
+    if srv is not None:
+        try:
+            srv.close()
+        except OSError:
+            pass
+        try:
+            os.unlink(SOCK)
+        except OSError:
+            pass
+        srv = None
+    if stop["sig"]:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    rc = 0
+    try:
+        _, status = os.waitpid(pid, 0)
+        rc = os.waitstatus_to_exitcode(status)
+    except ChildProcessError:
+        rc = 0
+    log("fine: rc(tui)=%d" % rc)
+    return rc if rc >= 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

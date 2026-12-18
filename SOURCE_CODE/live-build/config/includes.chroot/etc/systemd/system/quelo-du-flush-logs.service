@@ -1,0 +1,16 @@
+[Unit]
+Description=Quelo Disk Utility — flush log su exFAT prima di umount
+DefaultDependencies=no
+After=quelo-du-mount-data.service local-fs.target
+Before=umount.target
+Conflicts=umount.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/usr/local/sbin/quelo-du-flush-logs
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

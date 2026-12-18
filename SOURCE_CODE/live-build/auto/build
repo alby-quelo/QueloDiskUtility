@@ -1,0 +1,5 @@
+#!/bin/bash
+# Delega alla pipeline di build (build in /var/tmp, cache bootstrap; distro = trixie).
+set -euo pipefail
+SOURCE_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+exec "${SOURCE_ROOT}/build.sh" "$@"

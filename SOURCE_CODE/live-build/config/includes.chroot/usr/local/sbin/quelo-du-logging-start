@@ -1,0 +1,16 @@
+#!/bin/bash
+# Logging di sessione: processo principale (Type=simple).
+# Ogni QUELO_DU_LOG_INTERVAL_SEC dump su exFAT se montata, altrimenti /tmp.
+set -uo pipefail
+
+. /usr/local/lib/quelo-du/quelo-du-data-lib.sh
+
+trap 'exit 0' TERM INT
+
+quelo_logging_start_session
+
+interval="${QUELO_DU_LOG_INTERVAL_SEC:-15}"
+while true; do
+  sleep "${interval}"
+  quelo_logging_tick
+done

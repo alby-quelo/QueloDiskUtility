@@ -1,0 +1,3 @@
+# Quelo Disk Utility — outbound email (SMTP client only, external relay)
+# HTML/MIME composition stays in TUI/scripts; msmtp only delivers via SMTP.
+msmtp

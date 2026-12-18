@@ -1,0 +1,8 @@
+[Unit]
+Description=Quelo Disk Utility — timer scrittura continua log su exFAT
+
+[Timer]
+OnBootSec=45
+OnUnitActiveSec=30
+AccuracySec=5
+# Nessun [Install]: logging è Type=simple su quelo-du-logging.service. Non abilitare.

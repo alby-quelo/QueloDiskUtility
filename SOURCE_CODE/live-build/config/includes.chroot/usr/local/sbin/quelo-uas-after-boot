@@ -1,0 +1,55 @@
+#!/bin/bash
+# Quelo-DiskUtility — dopo il pivot: UAS per dischi USB/SATA.
+# La chiavetta live di QUESTO avvio prende IGNORE_UAS (ID letto ora, non in ISO).
+# Non stacca e non rimonta il live: solo quirk + bind uas su interfacce ancora libere.
+# shellcheck shell=bash
+set -u
+
+quelo_uas_live_quirk() {
+  local src vid pid cur pk typ
+  src="$(findmnt -n -o SOURCE /run/live/medium 2>/dev/null || true)"
+  [[ -z "${src}" ]] && src="$(findmnt -n -o SOURCE /lib/live/mount/medium 2>/dev/null || true)"
+  [[ -n "${src}" ]] || return 0
+  src="${src%%\[*}"
+  src="$(readlink -f "${src}" 2>/dev/null || echo "${src}")"
+  typ="$(lsblk -ndno TYPE "${src}" 2>/dev/null | head -1 || true)"
+  if [[ "${typ}" != "disk" ]]; then
+    pk="$(lsblk -ndno PKNAME "${src}" 2>/dev/null | head -1 || true)"
+    [[ -n "${pk}" ]] && src="/dev/${pk}"
+  fi
+  vid="$(udevadm info -q property -n "${src}" 2>/dev/null \
+    | sed -n 's/^ID_USB_VENDOR_ID=//p' | head -1)"
+  pid="$(udevadm info -q property -n "${src}" 2>/dev/null \
+    | sed -n 's/^ID_USB_MODEL_ID=//p' | head -1)"
+  [[ "${vid}" =~ ^[0-9a-fA-F]+$ && "${pid}" =~ ^[0-9a-fA-F]+$ ]] || return 0
+  [[ -w /sys/module/usb_storage/parameters/quirks ]] || return 0
+  cur="$(cat /sys/module/usb_storage/parameters/quirks 2>/dev/null || true)"
+  case ",${cur}," in
+    *",${vid}:${pid}:u,"*|*",${vid}:${pid}:u") return 0 ;;
+  esac
+  if [[ -n "${cur}" && "${cur}" != "(null)" && "${cur}" != "(none)" ]]; then
+    printf '%s\n' "${cur},${vid}:${pid}:u" \
+      >/sys/module/usb_storage/parameters/quirks
+  else
+    printf '%s\n' "${vid}:${pid}:u" \
+      >/sys/module/usb_storage/parameters/quirks
+  fi
+}
+
+quelo_uas_bind_free() {
+  local d base class
+  [[ -d /sys/bus/usb/drivers/uas ]] || return 0
+  for d in /sys/bus/usb/devices/*:*; do
+    [[ -d "${d}" ]] || continue
+    [[ -e "${d}/driver" ]] && continue
+    class="$(cat "${d}/bInterfaceClass" 2>/dev/null || true)"
+    [[ "${class}" == "08" ]] || continue
+    base="$(basename "${d}")"
+    printf '%s\n' "${base}" >/sys/bus/usb/drivers/uas/bind 2>/dev/null || true
+  done
+}
+
+quelo_uas_live_quirk || true
+modprobe uas 2>/dev/null || true
+quelo_uas_bind_free || true
+exit 0

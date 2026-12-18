@@ -1,0 +1,53 @@
+#!/bin/bash
+# Unico padrone dei font su tty1. Niente || true silenzioso.
+# Uso: quelo-tty-font splash | tui
+set -uo pipefail
+
+TTY="${QUELO_TTY:-/dev/tty1}"
+MODE="${1:-}"
+
+FONT_SPLASH_LAT15=/usr/share/consolefonts/Lat15-TerminusBold28x14.psf.gz
+FONT_SPLASH_LAT2=/usr/share/consolefonts/Lat2-TerminusBold28x14.psf.gz
+FONT_TUI_LAT15=/usr/share/consolefonts/Lat15-TerminusBold14.psf.gz
+FONT_TUI_FB1=/usr/share/consolefonts/Lat2-TerminusBold14.psf.gz
+FONT_TUI_FB2=/usr/share/consolefonts/Lat15-TerminusBold16.psf.gz
+
+quelo_log() {
+	logger -t quelo-tty-font -- "$@" 2>/dev/null || true
+	echo "quelo-tty-font: $*" >&2
+}
+
+quelo_setfont() {
+	local f
+	command -v setfont >/dev/null 2>&1 || {
+		quelo_log "ERRORE: setfont assente"
+		return 1
+	}
+	[[ -c "${TTY}" || -w "${TTY}" ]] || {
+		quelo_log "ERRORE: ${TTY} non scrivibile"
+		return 1
+	}
+	for f in "$@"; do
+		[[ -f "${f}" ]] || continue
+		if setfont -C "${TTY}" "${f}"; then
+			quelo_log "OK ${MODE} → ${f}"
+			return 0
+		fi
+		quelo_log "FALLITO setfont ${f}"
+	done
+	quelo_log "ERRORE: nessun font applicabile per mode=${MODE}"
+	return 1
+}
+
+case "${MODE}" in
+splash)
+	quelo_setfont "${FONT_SPLASH_LAT15}" "${FONT_SPLASH_LAT2}"
+	;;
+tui)
+	quelo_setfont "${FONT_TUI_LAT15}" "${FONT_TUI_FB1}" "${FONT_TUI_FB2}"
+	;;
+*)
+	echo "Uso: $0 splash|tui" >&2
+	exit 2
+	;;
+esac

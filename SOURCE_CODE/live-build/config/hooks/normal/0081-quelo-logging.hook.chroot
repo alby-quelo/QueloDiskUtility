@@ -1,0 +1,17 @@
+#!/bin/sh
+# Quelo Disk Utility — logging sessione su QUELO-DATA (dump periodico + flush umount)
+set -e
+
+echo "[quelo] Enabling session logging (dump su exFAT + flush a shutdown)..."
+
+chmod 755 /usr/local/sbin/quelo-du-logging-start
+chmod 755 /usr/local/sbin/quelo-du-logging-attach
+chmod 755 /usr/local/sbin/quelo-du-flush-logs
+
+if command -v systemctl >/dev/null 2>&1; then
+	systemctl enable quelo-du-logging.service || true
+	systemctl enable quelo-du-flush-logs.service || true
+	systemctl disable quelo-du-logging-attach.timer 2>/dev/null || true
+fi
+
+echo "[quelo] Logging: Type=simple ogni 15s su /media/quelo-du-data; flush ExecStop prima di umount."

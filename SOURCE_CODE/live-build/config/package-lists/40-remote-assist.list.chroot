@@ -1,0 +1,6 @@
+# Quelo Disk Utility — assistenza remota: immagine dello schermo
+# libsixel-bin → img2sixel: PNG -> SIXEL sul terminale dell'assistente
+# Il PNG lo produce quelo-fb-screenshot, gia' nell'ISO: fbcat/fbgrab NON serve
+# (il wrapper Debian di fbgrab pretende netpbm/ImageMagick, che qui non ci sono).
+# (il client remote-client.sh usa xterm -ti vt340, nessun pacchetto nuovo sul client)
+libsixel-bin

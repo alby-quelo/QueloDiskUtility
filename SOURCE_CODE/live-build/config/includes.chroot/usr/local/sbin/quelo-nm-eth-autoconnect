@@ -1,0 +1,56 @@
+#!/bin/sh
+# Quelo Disk Utility — rete al boot: profilo Ethernet DHCP autoconnect + radio Wi-Fi/WWAN.
+# SIM: solo senza PIN (nessun unlock).
+set -e
+
+command -v nmcli >/dev/null 2>&1 || exit 0
+
+# Attendi NetworkManager (max ~15 s). `nmcli -f RUNNING general` stampa
+# **running** (non "yes") su NM 1.5x: si accettano entrambi.
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+	nmcli -t -f RUNNING general 2>/dev/null | grep -qEx 'running|yes' && break
+	sleep 1
+done
+
+nmcli -t -f RUNNING general 2>/dev/null | grep -qEx 'running|yes' || exit 0
+
+nmcli networking on >/dev/null 2>&1 || true
+
+if command -v rfkill >/dev/null 2>&1; then
+	rfkill unblock wifi >/dev/null 2>&1 || true
+	rfkill unblock wwan >/dev/null 2>&1 || true
+fi
+nmcli radio wifi on >/dev/null 2>&1 || true
+nmcli radio wwan on >/dev/null 2>&1 || true
+
+ETH_CON=quelo-eth-auto
+if ! nmcli -t -g NAME connection show 2>/dev/null | grep -qx "${ETH_CON}"; then
+	nmcli connection add type ethernet con-name "${ETH_CON}" \
+		ipv4.method auto ipv6.method auto \
+		connection.autoconnect yes \
+		connection.autoconnect-priority 50 \
+		ipv4.dhcp-timeout 45 \
+		>/dev/null 2>&1 || true
+else
+	nmcli connection modify "${ETH_CON}" \
+		connection.autoconnect yes \
+		connection.autoconnect-priority 50 \
+		ipv4.method auto \
+		ipv4.dhcp-timeout 45 \
+		>/dev/null 2>&1 || true
+fi
+
+nmcli -t -f DEVICE,TYPE,STATE dev status 2>/dev/null | while IFS=: read -r dev typ state; do
+	[ -n "$dev" ] || continue
+	[ "$typ" = "ethernet" ] || continue
+	case "$state" in
+	connected | connecting) continue ;;
+	esac
+	if [ -f "/sys/class/net/${dev}/carrier" ]; then
+		read -r carrier <"/sys/class/net/${dev}/carrier" 2>/dev/null || carrier=0
+		[ "$carrier" = "1" ] || continue
+	fi
+	logger -t quelo-nm "boot auto DHCP: ${dev}"
+	nmcli -w 20 connection up id "${ETH_CON}" ifname "${dev}" >/dev/null 2>&1 ||
+		nmcli -w 20 device connect "${dev}" >/dev/null 2>&1 || true
+done

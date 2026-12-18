@@ -1,0 +1,17 @@
+[Unit]
+Description=Quelo Disk Utility - Quelo Connection agent (uscita verso il bridge)
+After=quelo-du-mount-data.service network-online.target
+Wants=quelo-du-mount-data.service network-online.target
+# Parte a ogni avvio SOLO se la configurazione esiste (la scrive la pagina
+# SETTING -> QUELO-CONNECTION). Il wrapper esce subito se QC_ENABLED=0.
+ConditionPathExists=/media/quelo-du-data/config/quelo-connection.conf
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/quelo-connection-agent
+Restart=on-failure
+RestartSec=10
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

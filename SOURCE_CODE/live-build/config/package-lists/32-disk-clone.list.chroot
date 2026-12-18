@@ -1,0 +1,13 @@
+# Quelo Disk Utility — clone / imaging / copy
+# NOTE: clonezilla intentionally excluded (own distro / Rescuezilla already exist).
+gddrescue
+partclone
+partimage
+rsync
+pv
+qemu-utils
+gzip
+pigz
+lz4
+xz-utils
+zstd

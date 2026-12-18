@@ -1,0 +1,346 @@
+#!/bin/bash
+# Quelo Disk Utility — rete.log: traffico di rete per IP, dall'avvio allo spegnimento.
+#
+# TEMPORANEO: quando non serve più si tolgono questo script,
+# l'unit quelo-netlog.service e la riga in quelo-align-source.sh.
+#
+# Fonte: /proc/net/nf_conntrack (tabella connessioni del kernel). Nessun tcpdump,
+# nessun pacchetto aggiuntivo. I byte per flusso esistono solo se è attivo
+# net.netfilter.nf_conntrack_acct=1: lo accendiamo qui e lo dichiariamo nel log.
+#
+# Scrive /run/quelo-du/rete.log (aggiornato ogni pochi secondi) e lo copia in
+# system/rete.log della cartella LOG_* della sessione quando QUELO-DATA è montata.
+# Allo spegnimento (SIGTERM) scrive l'ultima versione prima del flush.
+set -uo pipefail
+
+RUN_DIR="${QUELO_DU_RUN_DIR:-/run/quelo-du}"
+STATE_DIR="${RUN_DIR}/netlog"
+STATE="${STATE_DIR}/state.tsv"
+HISTORY="${STATE_DIR}/net-history.tsv"
+DEV0="${STATE_DIR}/dev0.tsv"
+OUT="${RUN_DIR}/rete.log"
+PROC="${QUELO_NETLOG_PROC:-/proc/net/nf_conntrack}"
+BASE_INTERVAL="${QUELO_NETLOG_INTERVAL:-1}"
+SLOW_MS="${QUELO_NETLOG_SLOW_MS:-300}"
+BIG_TABLE="${QUELO_NETLOG_BIG_TABLE:-20000}"
+MAX_FLOWS="${QUELO_NETLOG_MAX_FLOWS:-20000}"
+GRACE="${QUELO_NETLOG_GRACE:-300}"
+WRITE_EVERY="${QUELO_NETLOG_WRITE_EVERY:-5}"
+COPY_EVERY="${QUELO_NETLOG_COPY_EVERY:-15}"
+TOP_FLOWS="${QUELO_NETLOG_TOP_FLOWS:-500}"
+TOP_IPS="${QUELO_NETLOG_TOP_IPS:-200}"
+
+START_ISO=""
+ACCT="sconosciuto"
+ACCT_OK=0
+NET_STATE=""
+INTERVAL="$BASE_INTERVAL"
+READS=0
+SUM_MS=0
+MAX_MS=0
+MAX_ROWS=0
+
+log() { logger -t quelo-netlog -- "$*" 2>/dev/null || true; }
+now_iso() { date -Iseconds; }
+ms_now() { date +%s%3N; }
+
+# Accende i contatori byte per connessione (se possibile) e dichiara l'esito.
+enable_acct() {
+  local rc=0 v=""
+  if (( EUID != 0 )); then
+    ACCT="NON ATTIVO (script non root) — colonne byte = n/d"
+    log "accounting: ${ACCT}"
+    return 0
+  fi
+  modprobe nf_conntrack 2>/dev/null || true
+  sysctl -qw net.netfilter.nf_conntrack_acct=1 2>/dev/null || rc=$?
+  v="$(cat /proc/sys/net/netfilter/nf_conntrack_acct 2>/dev/null || echo '?')"
+  if [[ "${v}" == "1" ]]; then
+    ACCT="ATTIVO (byte per flusso disponibili)"
+    ACCT_OK=1
+  else
+    ACCT="NON ATTIVO (sysctl=${v}, rc=${rc}) — colonne byte = n/d"
+    ACCT_OK=0
+  fi
+  log "accounting conntrack: ${ACCT}"
+}
+
+# Stato compatto delle interfacce (per leggere a colpo d'occhio un log vuoto:
+# "nessun traffico" vs "nessun link"). Esclude lo. Esempio:
+#   enp0s31f6 DOWN · wlp0s20f3 UP 192.168.10.131/24 · wwan0 DOWN
+net_state() {
+  local ifc st rest out=""
+  while read -r ifc st rest; do
+    [[ -n "${ifc}" && "${ifc}" != "lo" ]] || continue
+    out+="${out:+ · }${ifc} ${st}"
+    if [[ -n "${rest// /}" ]]; then
+      out+=" ${rest%% *}"
+    fi
+  done < <(ip -br a 2>/dev/null)
+  printf '%s' "${out:-nessuna interfaccia}"
+}
+
+# Registra un cambio di stato con orario nel file di storia per rete.log.
+# Cosi' il file racconta la sessione (una riga per cambio), non una fotografia
+# dell'ultimo istante (che allo spegnimento mostra per forza tutto DOWN).
+hist_add() {
+  local st="$1" n
+  printf '%s\t%s\n' "$(date +%H:%M:%S)" "${st}" >>"${HISTORY}" 2>/dev/null || true
+  n="$(wc -l <"${HISTORY}" 2>/dev/null || echo 0)"
+  if (( n > 200 )); then
+    tail -n 200 "${HISTORY}" >"${HISTORY}.tmp" 2>/dev/null && mv -f "${HISTORY}.tmp" "${HISTORY}" 2>/dev/null || true
+  fi
+}
+
+# Contatori cumulativi per interfaccia da /proc/net/dev: "iface|rx|tx" (no lo).
+# E' l'unica prova di traffico che non dipende da conntrack (che senza regole
+# netfilter resta vuoto anche con traffico reale).
+dev_counters() {
+  awk -F'[: ]+' 'NR > 2 && $1 != "" && $1 != "lo" { printf "%s|%s|%s\n", $1, $2, $10 }' /proc/net/dev 2>/dev/null
+}
+
+# Elenco degli IP locali, separati da virgola (serve per capire la direzione).
+local_ips() {
+  if [[ -n "${QUELO_NETLOG_LOCALS:-}" ]]; then
+    printf '%s\n' "${QUELO_NETLOG_LOCALS}"
+    return 0
+  fi
+  {
+    ip -o -4 addr show scope global 2>/dev/null | awk '{print $4}'
+    ip -o -6 addr show scope global 2>/dev/null | awk '{print $4}'
+  } | cut -d/ -f1 | paste -sd, -
+}
+
+# Da /proc/net/nf_conntrack a TSV:
+#   chiave  ip_remoto  dir  proto  porta_remota  inviati  ricevuti
+# "inviati/ricevuti" sono dal punto di vista della macchina.
+dump_tsv() {
+  local locals="$1"
+  awk -v locals="${locals}" '
+    BEGIN { n = split(locals, a, ","); for (i = 1; i <= n; i++) if (a[i] != "") L[a[i]] = 1 }
+    {
+      proto = $3
+      s1 = d1 = s2 = d2 = p1 = q1 = p2 = q2 = b1 = b2 = ""
+      g = 0
+      for (i = 4; i <= NF; i++) {
+        if ($i ~ /^src=/)   { g++; split($i, kv, "="); if (g == 1) s1 = kv[2]; else if (g == 2) s2 = kv[2]; continue }
+        if ($i ~ /^dst=/)   { split($i, kv, "="); if (g == 1) d1 = kv[2]; else if (g == 2) d2 = kv[2]; continue }
+        if ($i ~ /^sport=/) { split($i, kv, "="); if (g == 1) p1 = kv[2]; else if (g == 2) p2 = kv[2]; continue }
+        if ($i ~ /^dport=/) { split($i, kv, "="); if (g == 1) q1 = kv[2]; else if (g == 2) q2 = kv[2]; continue }
+        if ($i ~ /^bytes=/) { split($i, kv, "="); if (g == 1) b1 = kv[2]; else if (g == 2) b2 = kv[2]; continue }
+      }
+      if (s1 == "" || d1 == "") next
+      if (s1 in L) { ip = d1; dir = "out"; por = (q1 == "" ? "-" : q1); sent = b1 + 0; recv = b2 + 0 }
+      else         { ip = s1; dir = "in";  por = (p1 == "" ? "-" : p1); sent = b2 + 0; recv = b1 + 0 }
+      key = proto "|" s1 "|" p1 "|" d1 "|" q1
+      printf "%s\t%s\t%s\t%s\t%s\t%d\t%d\n", key, ip, dir, proto, por, sent, recv
+    }' "${PROC}" 2>/dev/null
+}
+
+# Fonde la fotografia con lo stato: totali per IP, contatti, servizi.
+merge_state() {
+  local now="$1" dump="$2"
+  awk -F'\t' -v state="${STATE}" -v now="${now}" -v grace="${GRACE}" -v maxflows="${MAX_FLOWS}" '
+    BEGIN {
+      while ((getline l < state) > 0) {
+        nf = split(l, f, "\t")
+        if (f[1] == "F" && nf >= 10) {
+          k = f[2]
+          F_ip[k] = f[3]; F_dir[k] = f[4]; F_pro[k] = f[5]; F_por[k] = f[6]
+          F_fir[k] = f[7] + 0; F_las[k] = f[8] + 0; F_sen[k] = f[9] + 0; F_rec[k] = f[10] + 0
+        } else if (f[1] == "I" && nf >= 7) {
+          ip = f[2]
+          I_cnt[ip] = f[3] + 0; I_sen[ip] = f[4] + 0; I_rec[ip] = f[5] + 0
+          I_fir[ip] = f[6] + 0; I_las[ip] = f[7] + 0
+        } else if (f[1] == "P" && nf >= 4) {
+          P_cnt[f[2] SUBSEP f[3]] = f[4] + 0
+        }
+      }
+      close(state)
+    }
+    {
+      k = $1; ip = $2; dir = $3; proto = $4; por = $5; sen = $6 + 0; rec = $7 + 0
+      svc = proto "/" por
+      if (k in F_ip) {
+        ds = sen - F_sen[k]; if (ds < 0) ds = sen
+        dr = rec - F_rec[k]; if (dr < 0) dr = rec
+        I_sen[F_ip[k]] += ds; I_rec[F_ip[k]] += dr
+        F_sen[k] = sen; F_rec[k] = rec; F_las[k] = now
+        seen[k] = 1; I_las[F_ip[k]] = now
+      } else {
+        F_ip[k] = ip; F_dir[k] = dir; F_pro[k] = proto; F_por[k] = por
+        F_fir[k] = now; F_las[k] = now; F_sen[k] = sen; F_rec[k] = rec
+        seen[k] = 1
+        I_cnt[ip]++
+        if (I_fir[ip] == 0) I_fir[ip] = now
+        I_sen[ip] += sen; I_rec[ip] += rec; I_las[ip] = now
+        P_cnt[ip SUBSEP svc]++
+      }
+    }
+    END {
+      for (k in F_ip) {
+        if (!(k in seen) && (now - F_las[k]) > grace) {
+          delete F_ip[k]; delete F_dir[k]; delete F_pro[k]; delete F_por[k]
+          delete F_fir[k]; delete F_las[k]; delete F_sen[k]; delete F_rec[k]
+          delete seen[k]
+        }
+      }
+      while (1) {
+        n = 0; oldest = ""; omin = 0
+        for (k in F_ip) {
+          n++
+          if (oldest == "" || F_las[k] < omin) { oldest = k; omin = F_las[k] }
+        }
+        if (n <= maxflows) break
+        delete F_ip[oldest]; delete F_dir[oldest]; delete F_pro[oldest]; delete F_por[oldest]
+        delete F_fir[oldest]; delete F_las[oldest]; delete F_sen[oldest]; delete F_rec[oldest]
+      }
+      for (k in F_ip) printf "F\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%d\t%d\n", k, F_ip[k], F_dir[k], F_pro[k], F_por[k], F_fir[k], F_las[k], F_sen[k], F_rec[k]
+      for (ip in I_cnt) printf "I\t%s\t%d\t%d\t%d\t%d\t%d\n", ip, I_cnt[ip], I_sen[ip], I_rec[ip], I_fir[ip], I_las[ip]
+      for (k in P_cnt) { split(k, a, SUBSEP); printf "P\t%s\t%s\t%d\n", a[1], a[2], P_cnt[k] }
+    }' "${dump}" >"${STATE}.new" 2>/dev/null && mv -f "${STATE}.new" "${STATE}"
+}
+
+HUMANIZE_AWK='
+function hb(n,  u,i) { split("B KiB MiB GiB TiB", u, " "); i=1; while (n >= 1024 && i < 5) { n /= 1024; i++ } return (i == 1 ? sprintf("%.0f %s", n, u[i]) : sprintf("%.1f %s", n, u[i])) }
+function hbx(n, nd) { return (nd ? "n/d" : hb(n)) }
+function hd(s,  d,h,m) { if (s < 0) s = 0; d = int(s/86400); s %= 86400; h = int(s/3600); s %= 3600; m = int(s/60); s %= 60; if (d > 0) return sprintf("%dg%02dh%02dm", d,h,m); if (h > 0) return sprintf("%dh%02dm", h,m); if (m > 0) return sprintf("%dm%02ds", m,s); return sprintf("%ds", s) }
+'
+
+# Riscrive rete.log leggibile: intestazione, riepilogo per IP, top flussi.
+write_report() {
+  local avg=0 hh st
+  (( READS > 0 )) && avg=$(( SUM_MS / READS ))
+  {
+    printf '# Quelo Disk Utility — rete.log (traffico di rete della sessione)\n'
+    printf '# avvio:      %s\n' "${START_ISO}"
+    printf '# aggiornato: %s\n' "$(now_iso)"
+    printf '# host:       %s\n' "$(hostname 2>/dev/null || echo '?')"
+    printf '# rete (stati durante la sessione, una riga per cambio):\n'
+    if [[ -s "${HISTORY}" ]]; then
+      while IFS=$'\t' read -r hh st; do
+        printf '# rete:  %s  %s\n' "${hh}" "${st}"
+      done <"${HISTORY}"
+    else
+      printf '# rete:  (nessun cambio registrato)\n'
+    fi
+    printf '# rete:  ultimo campione %s  %s\n' "$(date +%H:%M:%S)" "$(net_state)"
+    printf '# traffico (dalla sessione, differenza /proc/net/dev):\n'
+    if [[ -s "${DEV0}" ]]; then
+      dev_counters | awk -F'|' '
+        NR == FNR { b[$1] = $2 "|" $3; next }
+        { n = split(b[$1], x, "|"); r = $2 - x[1]; t = $3 - x[2]
+          if (r < 0) r = $2; if (t < 0) t = $3
+          print $1 "|" r "|" t }' "${DEV0}" - \
+        | awk -F'|' "${HUMANIZE_AWK}"'{ printf "# traffico:  %-12s ricevuti %s · inviati %s\n", $1, hb($2), hb($3) }' || true
+    else
+      printf '# traffico:  (contatori non leggibili)\n'
+    fi
+    printf '# accounting conntrack: %s\n' "${ACCT}"
+    if (( ACCT_OK == 1 )) && (( MAX_ROWS == 0 )); then
+      # Conntrack acceso ma tabella mai popolata: senza regole netfilter il
+      # kernel non registra flussi. Dirlo chiaro, invece di lasciar credere
+      # che "0 flussi" sia una misura del traffico.
+      printf '# conntrack:  tabella vuota per tutta la sessione (%d letture) — nessun flusso registrato; senza regole netfilter il kernel non popola conntrack. Il riepilogo per IP qui sotto NON misura il traffico.\n' "${READS}"
+    fi
+    printf '# letture: %d · media %d ms · picco %d ms · tabella max %d flussi · intervallo %ss\n' \
+      "${READS}" "${avg}" "${MAX_MS}" "${MAX_ROWS}" "${INTERVAL}"
+    printf '#\n# === RIEPILOGO PER IP (ordinato per byte totali) ===\n'
+    printf '# ip\tcontatti\tinviati\tricevuti\ttotale\tprimo\tultimo\tdurata\tservizi\n'
+    awk -F'\t' -v nd="$(( 1 - ACCT_OK ))" "${HUMANIZE_AWK}"'
+      $1 == "I" { cnt[$2] = $3 + 0; sen[$2] = $4 + 0; rec[$2] = $5 + 0; fir[$2] = $6 + 0; las[$2] = $7 + 0; next }
+      $1 == "P" { svc[$2] = (svc[$2] == "" ? $3 " x" $4 : svc[$2] ", " $3 " x" $4); next }
+      END {
+        for (ip in cnt) {
+          s = svc[ip]; if (length(s) > 110) s = substr(s, 1, 107) "..."
+          tot = sen[ip] + rec[ip]
+          printf "%d\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n", tot, ip, cnt[ip], hbx(sen[ip], nd), hbx(rec[ip], nd), hbx(tot, nd), strftime("%H:%M:%S", fir[ip]), hd(las[ip] - fir[ip]), s
+        }
+      }' "${STATE}" 2>/dev/null | sort -t $'\t' -k1,1nr | head -"${TOP_IPS}" | cut -f2-
+    printf '#\n# === FLUSSI (top %s per byte; durata = da primo a ultimo avvistamento) ===\n' "${TOP_FLOWS}"
+    printf '# ip\tporta\tproto\tdir\tinviati\tricevuti\ttotale\tprimo\tdurata\n'
+    awk -F'\t' -v nd="$(( 1 - ACCT_OK ))" "${HUMANIZE_AWK}"'
+      $1 == "F" {
+        fir = $7 + 0; las = $8 + 0; sen = $9 + 0; rec = $10 + 0
+        printf "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", sen + rec, $3, $6, $5, $4, hbx(sen, nd), hbx(rec, nd), hbx(sen + rec, nd), strftime("%H:%M:%S", fir), hd(las - fir)
+      }' "${STATE}" 2>/dev/null | sort -t $'\t' -k1,1nr | head -"${TOP_FLOWS}" | cut -f2-
+  } >"${OUT}.tmp" 2>/dev/null && mv -f "${OUT}.tmp" "${OUT}" 2>/dev/null || true
+}
+
+# Copia rete.log nella cartella system/ del bundle della sessione, se c'è.
+copy_to_bundle() {
+  local bundle sys=""
+  bundle="$(cat "${RUN_DIR}/log-session" 2>/dev/null || true)"
+  [[ -n "${bundle}" && -d "${bundle}" ]] || return 0
+  sys="${bundle}/system"
+  mkdir -p "${sys}" 2>/dev/null || return 0
+  cp -f "${OUT}" "${sys}/rete.log" 2>/dev/null || return 0
+}
+
+finalize() {
+  write_report
+  copy_to_bundle
+  sync
+  log "stop: rete.log finale (letture=${READS}, picco=${MAX_MS}ms, tabella max=${MAX_ROWS})"
+}
+
+main() {
+  mkdir -p "${STATE_DIR}" 2>/dev/null || exit 1
+  exec 9>"${STATE_DIR}/lock" 2>/dev/null || exit 1
+  flock -n 9 2>/dev/null || { log "altra istanza gia' attiva"; exit 0; }
+  : >"${STATE}"
+  : >"${HISTORY}"
+  START_ISO="$(now_iso)"
+  enable_acct
+  NET_STATE="$(net_state)"
+  hist_add "${NET_STATE}"
+  dev_counters >"${DEV0}" 2>/dev/null || true
+  log "avvio (intervallo ${BASE_INTERVAL}s, accounting: ${ACCT}) · rete: ${NET_STATE}"
+  trap 'finalize; exit 0' TERM INT
+  local last_write=0 last_copy=0 t0 t1 ms rows dump locals now st=
+  while true; do
+    t0="$(ms_now)"
+    locals="$(local_ips)"
+    dump="$(dump_tsv "${locals}")"
+    rows=0
+    [[ -n "${dump}" ]] && rows=$(printf '%s\n' "${dump}" | wc -l)
+    if [[ -n "${dump}" ]]; then
+      printf '%s\n' "${dump}" >"${STATE_DIR}/dump.tsv"
+    else
+      : >"${STATE_DIR}/dump.tsv"
+    fi
+    now="$(date +%s)"
+    merge_state "${now}" "${STATE_DIR}/dump.tsv"
+    # Cambio dello stato delle interfacce: si registra nel journal (un log
+    # vuoto così si spiega da solo: link giù ≠ servizio rotto).
+    st="$(net_state)"
+    if [[ "${st}" != "${NET_STATE}" ]]; then
+      NET_STATE="${st}"
+      log "stato rete cambiato: ${NET_STATE}"
+      hist_add "${NET_STATE}"
+    fi
+    t1="$(ms_now)"
+    ms=$(( t1 - t0 ))
+    READS=$(( READS + 1 ))
+    SUM_MS=$(( SUM_MS + ms ))
+    (( ms > MAX_MS )) && MAX_MS=$ms
+    (( rows > MAX_ROWS )) && MAX_ROWS=$rows
+    if (( ms > SLOW_MS || rows > BIG_TABLE )); then
+      (( INTERVAL < 5 )) && INTERVAL=$(( INTERVAL + 1 ))
+    else
+      INTERVAL="$BASE_INTERVAL"
+    fi
+    if (( now - last_write >= WRITE_EVERY )); then
+      write_report
+      last_write="$now"
+    fi
+    if (( now - last_copy >= COPY_EVERY )); then
+      copy_to_bundle
+      last_copy="$now"
+    fi
+    sleep "${INTERVAL}"
+  done
+}
+
+main
+

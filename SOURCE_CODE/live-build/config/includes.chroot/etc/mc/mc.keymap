@@ -1,0 +1,6 @@
+# Quelo Disk Utility — scorciatoia Ctrl+W per aprire un file nuovo/vuoto in mc.
+# EditNew (di default Shift+F4) apre l'editor (Vim) su file nuovo: lo rileghiamo
+# anche a Ctrl+W, comodo sui portatili dove i tasti F richiedono Fn.
+# /etc/mc/mc.keymap e' caricato SEMPRE da mc, dopo /usr/share/mc/mc.keymap.
+[panel]
+EditNew = ctrl-w; f14

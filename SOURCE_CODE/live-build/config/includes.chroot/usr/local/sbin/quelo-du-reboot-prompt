@@ -1,0 +1,139 @@
+#!/bin/bash
+# Quelo Disk Utility — richiesta esplicita di riavvio dopo creazione QUELO-DATA.
+# Niente countdown: l'operatore deve digitare RIAVVIA (o SALTA).
+set -uo pipefail
+
+FLAG_DIR="/var/lib/quelo-du"
+FLAG_FILE="${FLAG_DIR}/reboot-after-data-create"
+MOTD_FILE="/etc/motd.d/99-quelo-du-reboot"
+RUN_FLAG="/run/quelo-du/need-reboot-prompt"
+
+quelo_msg() {
+  echo "$*"
+  logger -t quelo-du-reboot-prompt "$*" 2>/dev/null || true
+}
+
+# Testo comune (ATTENZIONE perdita log — esplicito)
+quelo_banner_text() {
+  cat <<'EOF'
+
+====================================================================
+  Quelo Disk Utility — AREA DATI CREATA (QUELO-DATA)
+====================================================================
+
+  La partizione exFAT per log/dump/file è stata appena creata sul
+  disco della chiavetta da cui sei avviato.
+
+  È FORTEMENTE CONSIGLIATO RIAVVIARE ORA, così il kernel rimonta
+  tutto in modo pulito e al prossimo boot la partizione è certa.
+
+--------------------------------------------------------------------
+  !!! ATTENZIONE — RISCHIO PERDITA LOG !!!
+--------------------------------------------------------------------
+  Se NON riavvii (scelta SALTA):
+  - i log su QUELO-DATA possono NON essere scritti in modo affidabile
+  - puoi PERDERE i log di questa sessione (errori, crash, diagnosi)
+  - in caso di problema senza rete, potresti ritrovarti SENZA tracce
+    sulla chiavetta da analizzare dopo
+
+  Altri rischi se non riavvii:
+  - la nuova partizione può non essere vista bene dal kernel
+  - mount inconsistenti sullo stesso USB di boot
+
+  CONSIGLIO: digita RIAVVIA. Usa SALTA solo se sai cosa stai facendo.
+--------------------------------------------------------------------
+
+  Per riavviare adesso digita esattamente:  RIAVVIA
+  Per continuare SENZA riavviare digita:    SALTA
+    (accetti il rischio di perdita/inconsistenza dei log)
+
+EOF
+}
+
+quelo_write_reminders() {
+  mkdir -p "${FLAG_DIR}" /etc/motd.d 2>/dev/null || true
+  quelo_date -Iseconds >"${FLAG_FILE}" 2>/dev/null || true
+  cat >"${MOTD_FILE}" <<'EOF' 2>/dev/null || true
+
+*** Quelo Disk Utility — RIAVVIO CONSIGLIATO ************************
+  Creata QUELO-DATA. Riavvia ORA (comando: reboot).
+
+  !!! RISCHIO PERDITA LOG se non riavvii !!!
+  Senza reboot i log persistenti sulla chiavetta possono mancare,
+  essere incompleti o inutilizzabili per la diagnosi offline.
+*******************************************************************
+
+EOF
+  wall "Quelo-DU: QUELO-DATA creata. RIAVVIA consigliato. ATTENZIONE: senza reboot RISCHIO PERDITA LOG sulla chiavetta." 2>/dev/null || true
+}
+
+quelo_clear_reminders() {
+  rm -f "${FLAG_FILE}" "${MOTD_FILE}" "${RUN_FLAG}" 2>/dev/null || true
+}
+
+quelo_handle_answer() {
+  local ans="$1"
+  case "${ans}" in
+    RIAVVIA)
+      quelo_msg "Operatore ha confermato RIAVVIA — reboot"
+      quelo_clear_reminders
+      sync
+      systemctl reboot || reboot
+      return 0
+      ;;
+    SALTA)
+      quelo_msg "Operatore ha scelto SALTA — nessun reboot"
+      quelo_msg "AVVISO: rischio perdita/inconsistenza LOG su QUELO-DATA accettato dall'operatore"
+      echo ""
+      echo "*** HAI SCELTO SALTA — RISCHIO PERDITA LOG ANCORA ATTIVO ***"
+      echo "*** I log su chiavetta possono essere incompleti o assenti. ***"
+      echo ""
+      rm -f "${RUN_FLAG}" 2>/dev/null || true
+      return 0
+      ;;
+    *)
+      quelo_msg "Risposta non valida («${ans}») — nessun reboot (promemoria in motd; rischio log resta)"
+      rm -f "${RUN_FLAG}" 2>/dev/null || true
+      return 0
+      ;;
+  esac
+}
+
+quelo_prompt_on_tty() {
+  local ttydev="$1"
+  local ans
+  [[ -c "${ttydev}" ]] || return 1
+
+  exec 3<>"${ttydev}" || return 1
+  quelo_banner_text >&3
+  printf 'Scelta [RIAVVIA/SALTA]: ' >&3
+  if ! read -r ans <&3; then
+    exec 3>&-
+    return 1
+  fi
+  exec 3>&-
+  quelo_handle_answer "${ans}"
+  return 0
+}
+
+# --- main ---
+quelo_write_reminders
+
+if [[ -t 0 ]]; then
+  ans=""
+  quelo_banner_text
+  printf 'Scelta [RIAVVIA/SALTA]: '
+  if read -r ans; then
+    quelo_handle_answer "${ans}"
+    exit 0
+  fi
+fi
+
+for dev in /dev/tty1 /dev/console; do
+  if quelo_prompt_on_tty "${dev}"; then
+    exit 0
+  fi
+done
+
+quelo_msg "Nessuna console interattiva: vedi motd / wall. Per riavviare: reboot (senza reboot = rischio perdita log)"
+exit 0

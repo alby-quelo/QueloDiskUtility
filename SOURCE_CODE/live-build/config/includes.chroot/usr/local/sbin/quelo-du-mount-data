@@ -1,0 +1,41 @@
+#!/bin/bash
+# Quelo Disk Utility — monta QUELO-DATA su /media/quelo-du-data se presente.
+# Niente set -e: un fallimento secondario non deve far fallire il boot.
+# Dopo il mount applica la password di root salvata (se presente e valida):
+# gira DOPO quelo-ssh-root-setup, che rimette la default "quelo".
+set -uo pipefail
+
+. /usr/local/lib/quelo-du/quelo-du-data-lib.sh
+. /usr/local/lib/quelo-du/quelo-root-pw-lib.sh
+
+quelo_du_log quelo-du-mount-data "avvio"
+
+data_dev=$(quelo_find_data_device 2>/dev/null || true)
+if [[ -z "${data_dev}" ]]; then
+  quelo_du_log quelo-du-mount-data "label ${QUELO_DU_DATA_LABEL} assente — niente da montare"
+  exit 0
+fi
+live_part=""
+info=$(quelo_live_usb_disk_part 2>/dev/null || true)
+[[ -n "${info}" ]] && live_part="${info##*|}"
+if [[ -n "${data_dev}" ]] && ! quelo_verify_data_partition "${data_dev}" "${live_part}"; then
+  quelo_du_log quelo-du-mount-data "CONTROLLO FALLITO su ${data_dev} — non monto"
+  exit 0
+fi
+
+mkdir -p "${QUELO_DU_DATA_MNT}"
+if ! quelo_mount_data "${data_dev}"; then
+  quelo_du_log quelo-du-mount-data "ERRORE: mount ${QUELO_DU_DATA_LABEL} fallito su ${data_dev}"
+  # Un mount fallito non deve passare per 'Finished': il boot prosegue
+  # comunque (Type=oneshot non blocca), ma systemctl --failed lo mostra.
+  exit 1
+fi
+
+quelo_write_data_layout "${QUELO_DU_DATA_MNT}"
+quelo_logging_attach_to_data || true
+quelo_du_log quelo-du-mount-data "${QUELO_DU_DATA_LABEL} montata su ${QUELO_DU_DATA_MNT}"
+# Password di root salvata sulla QUELO-DATA: la applica adesso (log tag
+# quelo-root: file presente/assente, hash valido, usermod rc, verifica).
+# Un fallimento non deve fermare il boot ne' il mount: resta la default.
+quelo_root_pw_apply_saved || true
+exit 0

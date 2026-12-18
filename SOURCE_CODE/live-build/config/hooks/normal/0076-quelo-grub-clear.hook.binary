@@ -1,0 +1,63 @@
+#!/bin/sh
+# Quelo Disk Utility: schermo NERO prima di passare il controllo al kernel.
+#
+# Perche': GRUB gira a 800x600 (config.cfg, scelta di compatibilita' con i PC
+# vecchi) e i915 al boot passa a 1920x1080 CONSERVANDO il contenuto del
+# framebuffer: l'immagine del tema 800x600 restava visibile come "rettangolo"
+# dentro lo schermo 1080p per ~1,8 s, fino allo splash.
+#
+# Cosa fa: inserisce, nella sola voce normale (NON in FAILSAFE), due righe
+# prima di "linux":
+#       terminal_output console
+#       terminal_output gfxterm
+# La prima stacca il gfxterm temato, la seconda lo rinizializza: senza menu
+# disegnato non c'e' wallpaper registrata e il framebuffer resta interamente
+# nero (verificato in QEMU: 800x600, 480000 pixel #000000).
+# "clear" da solo NON funziona: ridisegna la wallpaper.
+#
+# Gira dopo binary_grub_cfg (live-build: grub_cfg -> hooks -> iso), cwd=binary.
+set -e
+
+cfg="boot/grub/grub.cfg"
+
+if [ ! -f "${cfg}" ]; then
+	echo "[quelo] ERRORE: ${cfg} non trovato (binary_grub_cfg non eseguito?)" >&2
+	exit 1
+fi
+
+n_linux="$(grep -c '^[[:space:]]*linux[[:space:]]' "${cfg}" || true)"
+if [ "${n_linux}" -lt 2 ]; then
+	echo "[quelo] ERRORE: voci linux trovate: ${n_linux} (attese >= 2)" >&2
+	exit 1
+fi
+
+if awk '
+	/^[[:space:]]*menuentry[[:space:]]/ { failsafe = ($0 ~ /FAILSAFE/) ? 1 : 0 }
+	/^[[:space:]]*linux[[:space:]]/ && !failsafe && !done && prev !~ /^[[:space:]]*terminal_output[[:space:]]+gfxterm[[:space:]]*$/ {
+		match($0, /^[[:space:]]*/)
+		ind = substr($0, 1, RLENGTH)
+		print ind "terminal_output console"
+		print ind "terminal_output gfxterm"
+		done = 1
+	}
+	{ print; prev = $0 }
+	END { if (!done) exit 1 }
+' "${cfg}" > "${cfg}.quelo-clear"; then
+	mv -f "${cfg}.quelo-clear" "${cfg}"
+elif grep -q '^[[:space:]]*terminal_output console[[:space:]]*$' "${cfg}"; then
+	# Gia' applicato (es. binary_hooks --force): non si duplica.
+	rm -f "${cfg}.quelo-clear"
+	echo "[quelo] GRUB: schermo nero gia' impostato, nessuna modifica."
+else
+	echo "[quelo] ERRORE: nessuna voce live non-FAILSAFE con linux in ${cfg}" >&2
+	rm -f "${cfg}.quelo-clear"
+	exit 1
+fi
+
+n_ins="$(grep -c '^[[:space:]]*terminal_output console[[:space:]]*$' "${cfg}" || true)"
+if [ "${n_ins}" -ne 1 ]; then
+	echo "[quelo] ERRORE: inserimenti terminal_output console: ${n_ins} (atteso 1)" >&2
+	exit 1
+fi
+
+echo "[quelo] GRUB: schermo nero prima del boot (voce normale, FAILSAFE intatta)."

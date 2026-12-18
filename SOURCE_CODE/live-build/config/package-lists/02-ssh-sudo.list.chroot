@@ -1,0 +1,4 @@
+# Quelo Disk Utility — SSH server + sudo (lab / field testing)
+openssh-server
+openssh-client
+sudo

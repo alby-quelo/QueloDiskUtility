@@ -1,0 +1,17 @@
+#!/bin/sh
+# Quelo Disk Utility — abilita zram swap (solo RAM compressa).
+set -e
+
+echo "[quelo] Enabling zram swap (35% RAM, max 2 GiB, lzo-rle)..."
+
+chmod 755 /usr/local/sbin/quelo-zram-setup
+chmod 644 /etc/systemd/system/quelo-zram.service
+
+if command -v systemctl >/dev/null 2>&1; then
+	systemctl enable quelo-zram.service || true
+	# Niente zram-tools / swapfile su disco se presenti
+	systemctl disable zramswap.service 2>/dev/null || true
+	systemctl mask zramswap.service 2>/dev/null || true
+fi
+
+echo "[quelo] zram: servizio quelo-zram abilitato."

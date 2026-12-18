@@ -1,0 +1,17 @@
+[Unit]
+Description=Quelo Disk Utility — monta QUELO-DATA (exFAT logs/dumps/files)
+DefaultDependencies=no
+# Deve girare DOPO quelo-ssh-root-setup (che rimette root:quelo a ogni avvio):
+# altrimenti l'hash salvato sulla QUELO-DATA viene applicato e poi sovrascritto.
+# Con DefaultDependencies=no non c'e' il vincolo implicito su basic.target,
+# quindi l'ordine va scritto qui esplicitamente.
+After=local-fs.target quelo-du-ensure-data.service quelo-ssh-root.service
+Before=getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/quelo-du-mount-data
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

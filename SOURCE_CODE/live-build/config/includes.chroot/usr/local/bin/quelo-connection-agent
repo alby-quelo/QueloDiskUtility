@@ -1,0 +1,60 @@
+#!/bin/bash
+# Quelo Disk Utility — wrapper di avvio dell'agente Quelo Connection.
+# shellcheck shell=bash
+#
+# Compito:
+#  1. legge QUELO-DATA/config/quelo-connection.conf (scelte dell'utente);
+#  2. prepara il YAML che sa leggere l'agente, SULLA QUELO-DATA, cosi' codice e
+#     UUID non si perdono ai riavvii (in live /etc viene ricreato a ogni boot);
+#  3. scrive il LOG DEDICATO /media/quelo-du-data/logs/quelo-connection.log
+#     e gli eventi nel journal
+#     con tag quelo-connection;
+#  4. esegue nossh-agent in primo piano (systemd lo tiene sotto controllo).
+
+set -u
+
+# shellcheck disable=SC1091
+. "${QUELO_QC_LIB:-/usr/local/lib/quelo-du/quelo-connection-lib.sh}"
+
+mkdir -p "${QUELO_QC_LOG_DIR}" 2>/dev/null || true
+quelo_qc_log_rotate
+
+# Tutto quello che segue (nostro + agente) finisce nel log dedicato.
+if [[ -d "${QUELO_QC_LOG_DIR}" && -w "${QUELO_QC_LOG_DIR}" ]]; then
+  exec >>"${QUELO_QC_LOG}" 2>&1
+fi
+
+echo "=== $(date '+%Y-%m-%d %H:%M:%S') avvio agente Quelo Connection ==="
+
+if ! quelo_qc_load; then
+  echo "ERRORE: configurazione assente (${QUELO_QC_CONF})"
+  quelo_qc_log "agente non avviato: configurazione assente"
+  exit 1
+fi
+
+if [[ "${QUELO_QC_ENABLED}" != "1" ]]; then
+  echo "QC_ENABLED=0: nessun avvio."
+  exit 0
+fi
+
+if [[ ! -x "${QUELO_QC_AGENT_BIN}" ]]; then
+  echo "ERRORE: binario agente assente (${QUELO_QC_AGENT_BIN})"
+  quelo_qc_log "agente non avviato: binario assente"
+  exit 0
+fi
+
+quelo_qc_ensure_identity
+if ! quelo_qc_write_agent_yaml; then
+  echo "ERRORE: non riesco a scrivere ${QUELO_QC_AGENT_YAML}"
+  quelo_qc_log "agente non avviato: YAML non scrivibile"
+  exit 1
+fi
+
+# Nel log vanno i FATTI, mai i segreti: invito e token solo "presente/assente".
+echo "config: host=${QUELO_QC_HOST} porta=${QUELO_QC_PORT} nome=${QUELO_QC_NAME} slug=${QUELO_QC_NAME_SLUG}"
+echo "codice agente: ${QUELO_QC_CODE}"
+if [[ -n "${QUELO_QC_INVITE}" ]]; then echo "invito: presente"; else echo "invito: assente"; fi
+if [[ -n "${QUELO_QC_DEVICE}" ]]; then echo "token dispositivo: presente"; else echo "token dispositivo: assente"; fi
+quelo_qc_log "agente avviato (host=${QUELO_QC_HOST} porta=${QUELO_QC_PORT})"
+
+exec "${QUELO_QC_AGENT_BIN}" -config "${QUELO_QC_AGENT_YAML}"

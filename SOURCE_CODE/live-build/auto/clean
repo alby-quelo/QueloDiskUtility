@@ -1,0 +1,67 @@
+#!/bin/bash
+# Cancella TUTTO l'albero di build live-build (chroot, binary, cache apt, ISO generate qui).
+# Non tocca config/, auto/, scripts/, overlay, né SOURCE_CODE/ISO/ (copie versionate).
+set -euo pipefail
+
+LB="$(cd "$(dirname "$0")/.." && pwd)"
+export QUELO_LB_ROOT="${LB}"
+export PATH="${LB}/scripts/wrappers:${PATH}"
+chmod +x "${LB}/scripts/wrappers/umount" "${LB}/scripts/quelo-release-chroot-mounts.sh" 2>/dev/null || true
+
+if [[ "$(id -u)" -ne 0 ]]; then
+	echo "[quelo] ERRORE: il wipe richiede root (sudo ./auto/clean oppure sudo ./auto/build)." >&2
+	exit 1
+fi
+
+quelo_chroot_mounts() {
+	mount | awk -v p="${LB}/chroot" '$3 ~ "^"p {print $3}'
+}
+
+quelo_abort_if_chroot_mounted() {
+	local mp
+	while IFS= read -r mp; do
+		[[ -n "${mp}" ]] || continue
+		echo "[quelo] ERRORE: mount residuo su chroot: ${mp}" >&2
+	done < <(quelo_chroot_mounts)
+	if quelo_chroot_mounts | grep -q .; then
+		echo "[quelo] Wipe annullato: smonta tutto (release, chiudi processi su proc/sys) e riprova." >&2
+		fuser -vm "${LB}/chroot" 2>/dev/null >&2 || true
+		exit 1
+	fi
+}
+
+echo "[quelo] Wipe albero live-build (spazzatura build precedenti)..."
+"${LB}/scripts/quelo-release-chroot-mounts.sh" 2>/dev/null || true
+cd "${LB}"
+
+if command -v lb >/dev/null 2>&1; then
+	lb clean noauto --all || true
+fi
+"${LB}/scripts/quelo-release-chroot-mounts.sh" 2>/dev/null || true
+quelo_abort_if_chroot_mounted
+
+rm -rf \
+	"${LB}/cache" \
+	"${LB}/chroot" \
+	"${LB}/binary" \
+	"${LB}/.build" \
+	"${LB}/.quelo-stamps" \
+	"${LB}/local"
+
+rm -f "${LB}/build.log"
+
+# Resti in cima a live-build/ (ISO, manifest, file list, .deb scaricati a mano)
+find "${LB}" -maxdepth 1 -type f \( \
+	-name '*.iso' -o \
+	-name '*.deb' -o \
+	-name '*.contents' -o \
+	-name '*.packages' -o \
+	-name '*.files' -o \
+	-name '*.md5sums' -o \
+	-name '*.sha256sums' -o \
+	-name 'binary.modified_timestamps' -o \
+	-name 'chroot.packages.*' -o \
+	-name 'chroot.files' \
+	\) -delete
+
+echo "[quelo] Wipe completato: niente chroot/cache/binary/.build."

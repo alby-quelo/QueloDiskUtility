@@ -1,0 +1,66 @@
+#!/bin/bash
+# live-build: umount chroot/proc|sys|dev. Exit 0 solo se il target non è più montato.
+set -uo pipefail
+
+if [[ -x /usr/bin/umount ]]; then
+	REAL=/usr/bin/umount
+elif [[ -x /bin/umount ]]; then
+	REAL=/bin/umount
+else
+	exit 127
+fi
+
+if [[ -x /usr/bin/mountpoint ]]; then
+	MP=/usr/bin/mountpoint
+elif [[ -x /bin/mountpoint ]]; then
+	MP=/bin/mountpoint
+else
+	MP=""
+fi
+
+[[ $# -ge 1 ]] || exec "${REAL}" "$@"
+
+target="${@: -1}"
+lb_root="${QUELO_LB_ROOT:-}"
+
+quelo_chroot_mount() {
+	case "${target}" in
+		chroot/proc|chroot/proc/*|chroot/sys|chroot/sys/*|chroot/dev|chroot/dev/*|chroot/run|chroot/run/*)
+			return 0
+			;;
+	esac
+	[[ -n "${lb_root}" && "${target}" == "${lb_root}/chroot/"* ]] && return 0
+	[[ "${target}" == *"/live-build/chroot/"* ]] && return 0
+	return 1
+}
+
+still_mounted() {
+	[[ -n "${target}" && "${target}" != -* ]] || return 1
+	if [[ -n "${MP}" ]]; then
+		"${MP}" -q "${target}" 2>/dev/null
+	else
+		findmnt -n --mountpoint "${target}" >/dev/null 2>&1
+	fi
+}
+
+if ! quelo_chroot_mount; then
+	exec "${REAL}" "$@"
+fi
+
+# Già smontato: ok. Non mentire a live-build se resta montato.
+still_mounted || exit 0
+
+"${REAL}" "$@" 2>/dev/null || true
+still_mounted || exit 0
+
+for _ in 1 2 3; do
+	sleep 0.2
+	"${REAL}" "$@" 2>/dev/null || true
+	still_mounted || exit 0
+done
+
+# Busy tipico (proc/sys/dev): lazy, poi verifica il mountpoint.
+"${REAL}" -l "$@" 2>/dev/null || "${REAL}" -l "${target}" || true
+still_mounted || exit 0
+
+exit 1

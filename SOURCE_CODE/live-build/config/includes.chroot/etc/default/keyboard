@@ -1,0 +1,8 @@
+# KEYBOARD CONFIGURATION FILE
+# Quelo Disk Utility defaults: Italian layout
+
+XKBMODEL="pc105"
+XKBLAYOUT="it"
+XKBVARIANT=""
+XKBOPTIONS=""
+BACKSPACE="guess"

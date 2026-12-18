@@ -1,0 +1,41 @@
+# Quelo Disk Utility GRUB theme — 800x600
+# Generato da assets/branding/ui-layout.conf (GRUB_SAFE_RIGHT=1023)
+
+desktop-image: "background.png"
+desktop-color: "#000000"
+title-text: ""
+terminal-font: "Unifont Regular 14"
+
++ boot_menu {
+  left = 202
+  top = 116
+  width = 588
+  height = 304
+  item_font = "Unifont Regular 14"
+  item_color = "#00dd00"
+  selected_item_color = "#ffffff"
+  selected_item_bg_color = "#004400"
+  selected_item_font = "Unifont Regular 14"
+  item_height = 24
+  item_spacing = 4
+  icon_width = 0
+  item_icon_space = 0
+}
+
++ progress_bar {
+  id = "__timeout__"
+  left = 210
+  top = 390
+  width = 572
+  height = 24
+  font = "Unifont Regular 14"
+  text_color = "#00dd00"
+  fg_color = "#004400"
+  bg_color = "#000000"
+  border_color = "#00ff00"
+  text = "@TIMEOUT_NOTIFICATION_LONG@"
+}
+
+message-font: "Unifont Regular 14"
+message-color: "#00dd00"
+message-bg-color: "#000000"

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Purge di micro dal chroot riciclato: tolto dal package-list non viene rimosso
+# dal chroot esistente, resta registrato come editor di sistema (alternatives)
+# e mc lo invoca al posto di mcedit. Stesso schema dell'hook purge-kernels.
+set -e
+
+if dpkg-query -W -f='${Status}\n' micro 2>/dev/null | grep -q 'install ok installed'; then
+	echo "[quelo] purge micro (editor obsoleto, sostituito da mc)"
+	apt-get purge -y micro || true
+fi
+
+exit 0

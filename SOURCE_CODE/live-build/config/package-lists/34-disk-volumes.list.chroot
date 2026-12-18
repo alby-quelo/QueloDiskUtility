@@ -1,0 +1,6 @@
+# Quelo Disk Utility — LVM / md RAID / LUKS / device-mapper
+lvm2
+mdadm
+cryptsetup
+dmsetup
+multipath-tools

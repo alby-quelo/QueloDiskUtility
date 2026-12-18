@@ -1,0 +1,17 @@
+[Unit]
+Description=Quelo Disk Utility — log sessione (dump ogni 15s su exFAT se montata)
+After=quelo-du-mount-data.service
+Wants=quelo-du-mount-data.service
+Before=umount.target
+Conflicts=umount.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/quelo-du-logging-start
+ExecStop=/usr/local/sbin/quelo-du-flush-logs
+TimeoutStopSec=120
+Restart=no
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,17 @@
+# Quelo Disk Utility — filesystem check / repair / mount helpers
+e2fsprogs
+xfsprogs
+btrfs-progs
+dosfstools
+exfatprogs
+ntfs-3g
+f2fs-tools
+nilfs-tools
+reiserfsprogs
+jfsutils
+hfsprogs
+udftools
+mtools
+dislocker
+chntpw
+fuse3

@@ -1,0 +1,13 @@
+[Unit]
+Description=Quelo Disk Utility — font console + layout menu (dopo splash / per TUI)
+# Non toccare tty1 finché lo splash è vivo: After splash + skip setfont se pid presente.
+After=systemd-udev-settle.service quelo-du-boot-splash.service
+Before=getty@tty1.service quelo-du-start-tui.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/quelo-setup-display --init
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

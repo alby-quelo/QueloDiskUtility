@@ -1,0 +1,8 @@
+[Unit]
+Description=Quelo Disk Utility — sync log su exFAT se montata
+After=quelo-du-logging.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/quelo-du-logging-attach
+RemainAfterExit=no

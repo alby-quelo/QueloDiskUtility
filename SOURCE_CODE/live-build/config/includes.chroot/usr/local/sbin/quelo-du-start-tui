@@ -1,0 +1,34 @@
+#!/bin/bash
+# Ferma splash → wipe fb → clear → font TUI Bold14 → logo-menu → TUI.
+set -euo pipefail
+
+: "${OUT:=/dev/tty1}"
+: "${SHOW_LOGO:=/usr/local/bin/quelo-show-logo}"
+: "${TTY_FONT:=/usr/local/bin/quelo-tty-font}"
+
+touch /run/quelo-boot-splash-stop 2>/dev/null || true
+systemctl stop quelo-du-boot-splash.service 2>/dev/null || true
+
+# 1) Pixel neri su tutto il framebuffer
+if [[ -x "${SHOW_LOGO}" ]]; then
+	"${SHOW_LOGO}" --wipe-only 2>/dev/null || true
+fi
+
+# 2) Clear layer testo
+printf '\033[2J\033[H\033[0m\033[?25l\033[?7l' >"${OUT}" 2>/dev/null || true
+
+# 3) Font TUI = sempre Bold14 (verificato, logga se fallisce)
+if [[ -x "${TTY_FONT}" ]]; then
+	"${TTY_FONT}" tui || true
+fi
+
+# 4) Layout + logo-menu
+if [[ -x /usr/local/bin/quelo-setup-display ]]; then
+	/usr/local/bin/quelo-setup-display --init 2>/dev/null || true
+fi
+rm -f /run/quelo-bg-done
+/usr/local/bin/quelo-redraw-desktop 2>/dev/null || true
+
+systemctl mask getty@tty1.service 2>/dev/null || true
+systemctl stop getty@tty1.service 2>/dev/null || true
+exec systemctl start quelo-du-tui.service

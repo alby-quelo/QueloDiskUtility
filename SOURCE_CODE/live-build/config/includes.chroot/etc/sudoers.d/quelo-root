@@ -1,0 +1,4 @@
+# Quelo Disk Utility — root è sudoer (script che invocano sudo anche da uid 0)
+Defaults	env_reset
+Defaults	mail_badpass
+root	ALL=(ALL:ALL) NOPASSWD: ALL

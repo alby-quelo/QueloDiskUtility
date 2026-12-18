@@ -1,0 +1,18 @@
+#!/bin/sh
+# Quelo Disk Utility — svuota tty1 all'inizio dell'initramfs.
+#
+# Perche': dopo il passaggio di consegne di GRUB il display resta su tty1 e il
+# kernel scrive su tty2 (console=tty2). Nessuno tocca tty1 fino allo splash
+# (~1,5 s), quindi resta a video il residuo del tema GRUB (stelle, dischi, la
+# scritta «crisi»). Scrivendo qui pochi byte la schermata diventa nera subito,
+# molto prima dello splash.
+#
+# Best effort: se /dev/tty1 non e' scrivibile non si fa nulla e il boot prosegue
+# identico. L'esito finisce in dmesg/journal via /dev/kmsg (regola: mai muto).
+if [ -w /dev/tty1 ]; then
+	printf '\033[2J\033[H' >/dev/tty1 2>/dev/null || true
+	echo "quelo-boot-clear: tty1 pulita (initramfs)" >/dev/kmsg 2>/dev/null || true
+else
+	echo "quelo-boot-clear: /dev/tty1 non scrivibile, niente pulizia" >/dev/kmsg 2>/dev/null || true
+fi
+exit 0

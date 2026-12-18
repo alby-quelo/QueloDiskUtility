@@ -1,0 +1,3 @@
+# Broadcom b43/b43legacy: estrai i blob anche se il builder non ha hardware Broadcom.
+firmware-b43-installer firmware-b43-installer/install-unconditional boolean true
+firmware-b43legacy-installer firmware-b43legacy-installer/install-unconditional boolean true

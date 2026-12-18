@@ -1,0 +1,32 @@
+#!/bin/sh
+# Quelo Disk Utility - la live non deve scaricare aggiornamenti apt.
+# Maschera apt-daily.timer e apt-daily-upgrade.timer: nessun apt-get update
+# automatico verso i mirror Debian durante la sessione live.
+# Ogni comando che cambia stato logga il proprio rc; se resta qualcosa la
+# build si ferma (exit 1).
+
+echo "[quelo] Maschera apt-daily (niente download automatici nella live)..."
+
+mkdir -p /etc/systemd/system; rc=$?
+echo "[quelo-mask-apt] mkdir /etc/systemd/system: rc=${rc}"
+[ "$rc" -eq 0 ] || exit 1
+
+err=0
+for u in apt-daily.timer apt-daily-upgrade.timer; do
+	ln -sfn /dev/null "/etc/systemd/system/${u}"; rc=$?
+	echo "[quelo-mask-apt] mask ${u}: rc=${rc}"
+	[ "$rc" -eq 0 ] || err=1
+
+	rm -f "/etc/systemd/system/timers.target.wants/${u}"; rc=$?
+	echo "[quelo-mask-apt] wants ${u}: rc=${rc}"
+	[ "$rc" -eq 0 ] || err=1
+
+	if [ "$(readlink "/etc/systemd/system/${u}" 2>/dev/null)" != "/dev/null" ]; then
+		echo "[quelo-mask-apt] ERRORE: ${u} non mascherato" >&2
+		err=1
+	fi
+done
+
+[ "$err" -eq 0 ] || exit 1
+echo "[quelo] apt-daily: apt-daily.timer e apt-daily-upgrade.timer mascherati."
+exit 0

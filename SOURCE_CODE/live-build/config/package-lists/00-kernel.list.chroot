@@ -1,0 +1,6 @@
+# Quelo Disk Utility — kernel (Debian 13 Trixie amd64)
+linux-image-amd64
+
+# CPU microcode: stability / PCIe quirks (not disk controller firmware)
+intel-microcode
+amd64-microcode

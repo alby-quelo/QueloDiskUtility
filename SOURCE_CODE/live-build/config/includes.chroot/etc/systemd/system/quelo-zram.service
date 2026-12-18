@@ -1,0 +1,22 @@
+[Unit]
+Description=Quelo Disk Utility — zram swap (35% RAM, max 2 GiB, algoritmo migliore disponibile)
+Documentation=file:///usr/local/sbin/quelo-zram-setup
+DefaultDependencies=no
+After=local-fs.target
+# Niente 'Before=swap.target': l'unit e' anche WantedBy=swap.target, e le due
+# insieme facevano un ciclo allo spegnimento (per fermare swap.target serve
+# fermare questa, ma per fermare questa serve fermare swap.target). systemd lo
+# sbloccava cancellando lo stop dello zram, lasciando swap attivo fino alla
+# fine. L'ordine che conta e' quello verso la TUI: lo zram dev'essere pronto
+# prima che si cominci a usare la memoria.
+Before=multi-user.target quelo-du-start-tui.service
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/quelo-zram-setup start
+ExecStop=/usr/local/sbin/quelo-zram-setup stop
+
+[Install]
+WantedBy=multi-user.target swap.target

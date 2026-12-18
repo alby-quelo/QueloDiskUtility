@@ -1,0 +1,128 @@
+#!/bin/bash
+# Quelo Disk Utility — applica al boot il profilo di rete scelto in SETTING.
+#
+# La scelta sta sulla QUELO-DATA: config/boot-network-profile (una riga, il nome
+# del profilo). La scrive la TUI (pagina SETTING), la legge questo script.
+# Gira DOPO il mount della QUELO-DATA e DOPO NetworkManager (vedi la unit).
+# Un fallimento NON ferma il boot. Tutto loggato con tag quelo-net-boot.
+# Se il profilo non porta su la rete, la scelta viene rinominata .failed: al boot
+# successivo si resta sulla rete di default, senza entrare in un ciclo.
+set -uo pipefail
+
+TAG=quelo-net-boot
+DATA_LIB=/usr/local/lib/quelo-du/quelo-du-data-lib.sh
+PROF_LIB=/usr/local/lib/quelo-du/quelo-config-profile-lib.sh
+
+for f in "${DATA_LIB}" "${PROF_LIB}"; do
+  if [[ ! -r "${f}" ]]; then
+    logger -t "${TAG}" "libreria non leggibile: ${f} — salto"
+    exit 0
+  fi
+done
+# shellcheck source=/dev/null
+. "${DATA_LIB}"
+# shellcheck source=/dev/null
+. "${PROF_LIB}"
+
+logger -t "${TAG}" "avvio"
+
+base="$(quelo_profile_base 2>/dev/null || true)"
+if [[ -z "${base}" ]]; then
+  logger -t "${TAG}" "QUELO-DATA non montata (base profili vuota) — salto"
+  exit 0
+fi
+file="$(dirname "${base}")/boot-network-profile"
+
+if [[ -f "${file}.failed" ]]; then
+  logger -t "${TAG}" "trovato ${file}.failed: l'ultimo tentativo non era andato a buon fine, non riprovo"
+fi
+
+if [[ ! -f "${file}" ]]; then
+  logger -t "${TAG}" "nessuna scelta (${file} assente) — resta la rete di default"
+  exit 0
+fi
+
+nome="$(head -1 "${file}" 2>/dev/null | tr -d '[:space:]')"
+if [[ -z "${nome}" ]]; then
+  logger -t "${TAG}" "scelta vuota in ${file} — resta la rete di default"
+  exit 0
+fi
+# Il nome sta su un file modificabile a mano: lo si valida prima di usarlo.
+nome="$(quelo_profile_sanitize "${nome}" 2>/dev/null || true)"
+if [[ -z "${nome}" ]]; then
+  logger -t "${TAG}" "nome profilo non valido in ${file} — salto"
+  exit 0
+fi
+
+netconf="${base}/${nome}/network.conf"
+if [[ ! -f "${netconf}" ]]; then
+  logger -t "${TAG}" "profilo «${nome}» senza network.conf — salto"
+  exit 0
+fi
+
+command -v nmcli >/dev/null 2>&1 || { logger -t "${TAG}" "nmcli assente — salto"; exit 0; }
+
+# Attende NetworkManager (max 20 s). Attenzione: `nmcli -f RUNNING general`
+# stampa **running** (non "yes") su NM 1.5x: si accettano entrambi.
+for _ in $(seq 1 20); do
+  nmcli -t -f RUNNING general 2>/dev/null | grep -qEx 'running|yes' && break
+  sleep 1
+done
+if ! nmcli -t -f RUNNING general 2>/dev/null | grep -qEx 'running|yes'; then
+  logger -t "${TAG}" "NetworkManager non pronto — salto (profilo «${nome}»)"
+  exit 0
+fi
+
+# La scheda del profilo può essere USB (Wi-Fi) e comparire dopo NM: si aspetta che
+# esista in /sys/class/net, max 30 s.
+quelo_network_load "${nome}" >/dev/null 2>&1 || true
+dev="${QUELO_NET_DEV:-}"
+if [[ -n "${dev}" ]]; then
+  for _ in $(seq 1 30); do
+    [[ -e "/sys/class/net/${dev}" ]] && break
+    sleep 1
+  done
+  if [[ -e "/sys/class/net/${dev}" ]]; then
+    logger -t "${TAG}" "scheda ${dev} presente"
+  else
+    logger -t "${TAG}" "scheda ${dev} NON comparsa in 30 s — provo lo stesso"
+  fi
+fi
+
+logger -t "${TAG}" "applico il profilo «${nome}»"
+out="$(quelo_network_apply "${nome}" 2>&1)"
+rc=$?
+logger -t "${TAG}" "apply rc=${rc}${out:+ $(printf '%s' "${out}" | tr '\n' '|')}"
+
+# Verifica che la rete sia davvero su: un indirizzo IPv4, entro 30 s.
+ip=""
+for _ in $(seq 1 30); do
+  ip="$(nmcli -t -f IP4.ADDRESS device show 2>/dev/null | head -1)"
+  [[ -n "${ip}" ]] && break
+  sleep 1
+done
+
+if [[ -n "${ip}" ]]; then
+  logger -t "${TAG}" "rete su (${ip}) — profilo «${nome}» attivo"
+  # Quelo Connection del profilo (se presente): copia la config nel conf
+  # globale e riavvia l'agente, ora che la rete c'e'.
+  if [[ -f "${base}/${nome}/connection.conf" ]]; then
+    QC_LIB=/usr/local/lib/quelo-du/quelo-connection-lib.sh
+    if [[ -r "${QC_LIB}" ]]; then
+      # shellcheck source=/dev/null
+      . "${QC_LIB}"
+      qc_out="$(quelo_qc_profile_apply "${nome}" 2>&1)"
+      qc_rc=$?
+      logger -t "${TAG}" "quelo-connection profilo «${nome}»: rc=${qc_rc}${qc_out:+ $(printf '%s' "${qc_out}" | tr '\n' '|')}"
+    else
+      logger -t "${TAG}" "quelo-connection: libreria non leggibile (${QC_LIB}) — salto"
+    fi
+  fi
+  exit 0
+fi
+
+# Nessun indirizzo: non riprovare identico al prossimo avvio (niente ciclo).
+out="$(mv -f "${file}" "${file}.failed" 2>&1)"
+rc=$?
+logger -t "${TAG}" "FALLITO: nessun indirizzo IP con «${nome}» — scelta spostata in .failed (mv rc=${rc}${out:+ ${out}})"
+exit 0

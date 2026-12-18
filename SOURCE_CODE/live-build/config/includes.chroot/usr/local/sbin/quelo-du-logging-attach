@@ -1,0 +1,8 @@
+#!/bin/bash
+# Se QUELO-DATA è montata: scrive/aggiorna log direttamente su exFAT (non solo flush finale).
+set -uo pipefail
+
+. /usr/local/lib/quelo-du/quelo-du-data-lib.sh
+
+quelo_logging_attach_to_data || exit 0
+exit 0

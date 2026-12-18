@@ -1,0 +1,20 @@
+# Quelo Disk Utility — storage / HBA firmware (IDE/PATA/SATA/SAS/SCSI/USB controllers)
+# Archive: non-free-firmware
+# DO NOT add video/GPU firmware packages here.
+# apt-recommends is false in auto/config so graphics Recommends of misc packages are not pulled.
+
+# Free firmware used by some storage paths (e.g. Intel isci / C600 SAS)
+# Also listed in 10-network-firmware; kept here for clarity on storage coverage.
+firmware-linux-free
+
+# QLogic Fibre Channel / HBA (and related)
+firmware-qlogic
+
+# Broadcom NetXtreme also used on some storage/TOE paths (safe overlap with network list)
+firmware-bnx2
+firmware-bnx2x
+
+# Misc non-free blobs used by many storage/controller drivers in-tree
+# (with --apt-recommends false: does not pull firmware-nvidia-graphics / firmware-intel-graphics)
+firmware-misc-nonfree
+firmware-intel-misc

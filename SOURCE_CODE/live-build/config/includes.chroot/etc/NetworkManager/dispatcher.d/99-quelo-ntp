@@ -1,0 +1,27 @@
+#!/bin/sh
+# Quelo Disk Utility — allinea data/ora (NTP) quando la rete sale.
+# Background: il dispatcher NM non deve restare in attesa.
+# data-lib è bash: NON sourcare con dash (Bad substitution).
+INTERFACE="$1"
+ACTION="$2"
+
+[ -n "$INTERFACE" ] || exit 0
+
+case "$ACTION" in
+up | dhcp4-change | connectivity-change) ;;
+*)
+	exit 0
+	;;
+esac
+
+# Solo quando c’è un default route (rete usabile).
+ip -4 route show default 2>/dev/null | grep -q . || exit 0
+
+logger -t quelo-ntp "dispatcher ${ACTION} su ${INTERFACE}: sync orologio"
+(
+	sleep 2
+	bash -c '. /usr/local/lib/quelo-du/quelo-du-data-lib.sh; quelo_time_sync_from_net' \
+		>/dev/null 2>&1 || true
+) &
+
+exit 0

@@ -1,0 +1,30 @@
+#!/bin/sh
+# Purge dei kernel vecchi lasciati dal chroot riciclato (cache) dopo un update
+# trixie: con 2+ kernel live-build genera voci "Live system, kernel X" (non
+# rinominate dall'hook 0075) e fa puntare "Quelo" al kernel VECCHIO. Teniamo
+# SOLO il più recente, così il menu GRUB resta pulito e l'ISO snella.
+set -e
+
+boot=/boot
+[ -d "${boot}" ] || exit 0
+
+newest="$(ls -1 "${boot}"/vmlinuz-* 2>/dev/null | sort -V | tail -n1)"
+[ -n "${newest}" ] || exit 0
+newest_ver="${newest##*vmlinuz-}"
+
+for k in "${boot}"/vmlinuz-*; do
+	[ -f "${k}" ] || continue
+	ver="${k##*vmlinuz-}"
+	[ "${ver}" = "${newest_ver}" ] && continue
+	echo "[quelo] purge kernel vecchio: ${ver}"
+	for pkg in "linux-image-${ver}" "linux-image-${ver}-amd64"; do
+		if dpkg-query -W -f='${Status}\n' "${pkg}" 2>/dev/null | grep -q 'install ok installed'; then
+			apt-get purge -y "${pkg}" || true
+		fi
+	done
+	rm -rf "/lib/modules/${ver}"
+	rm -f "${boot}/vmlinuz-${ver}" "${boot}/initrd.img-${ver}" \
+		"${boot}/System.map-${ver}" "${boot}/config-${ver}"
+done
+
+exit 0

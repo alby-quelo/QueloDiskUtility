@@ -1,0 +1,14 @@
+[Unit]
+Description=Quelo Disk Utility — carica la regola nft che popola conntrack (rete.log per IP)
+Documentation=file:/etc/nftables.conf
+After=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/nftables.conf
+ExecReload=/usr/sbin/nft -f /etc/nftables.conf
+
+[Install]
+WantedBy=multi-user.target

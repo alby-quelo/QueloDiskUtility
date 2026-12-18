@@ -1,0 +1,16 @@
+#!/bin/sh
+# Quelo Disk Utility — abilita servizi area dati USB
+set -e
+
+echo "[quelo] Enabling QUELO-DATA services..."
+
+chmod 755 /usr/local/sbin/quelo-du-ensure-data /usr/local/sbin/quelo-du-create-data /usr/local/sbin/quelo-du-mount-data
+chmod 644 /usr/local/lib/quelo-du/quelo-du-data-lib.sh
+
+if command -v systemctl >/dev/null 2>&1; then
+	systemctl enable quelo-du-ensure-data.service || true
+	systemctl enable quelo-du-mount-data.service || true
+	systemctl disable quelo-du-reboot-prompt.service 2>/dev/null || true
+fi
+
+echo "[quelo] QUELO-DATA services enabled."

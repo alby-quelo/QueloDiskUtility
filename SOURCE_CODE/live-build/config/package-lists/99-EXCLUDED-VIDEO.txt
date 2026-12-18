@@ -1,0 +1,16 @@
+EXCLUDED ON PURPOSE (video/GPU / media codecs) — do not add to *.list.chroot:
+
+firmware-linux
+firmware-linux-nonfree
+firmware-amd-graphics
+firmware-intel-graphics
+firmware-nvidia-graphics
+firmware-nvidia-gsp
+firmware-nvidia-tesla-535-gsp
+firmware-ast
+firmware-qcom-media
+firmware-samsung
+firmware-ivtv
+firmware-siano
+
+Reason: Quelo Disk Utility has no desktop; framebuffer + logo-menu.png only.

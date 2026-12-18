@@ -1,0 +1,6 @@
+# Quelo Disk Utility — componenti live Debian (boot + configurazione systemd)
+live-boot
+live-boot-initramfs-tools
+live-config
+live-config-systemd
+live-tools

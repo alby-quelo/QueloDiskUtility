@@ -1,0 +1,29 @@
+# =============================================================================
+# Quelo Disk Utility — file ignorati (non devono finire su GitHub)
+# =============================================================================
+
+# File interni di lavoro (traccia)
+pre_github.md
+traccia.md
+
+# ISO e artefatti di build (la ISO va nelle GitHub Releases, non in git)
+*.iso
+ISO/
+.build/
+_backup_*/
+_recover_*/
+
+# Albero live-build in-tree (se qualcuno builda in-tree)
+SOURCE_CODE/live-build/chroot/
+SOURCE_CODE/live-build/binary/
+SOURCE_CODE/live-build/cache/
+SOURCE_CODE/live-build/local/
+SOURCE_CODE/live-build/.build/
+SOURCE_CODE/live-build/build.log
+SOURCE_CODE/live-build/*.files
+SOURCE_CODE/live-build/*.packages
+SOURCE_CODE/live-build/chroot.packages.*
+
+# Bytecode Python
+__pycache__/
+*.pyc

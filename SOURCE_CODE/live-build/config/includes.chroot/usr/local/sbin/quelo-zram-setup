@@ -1,0 +1,119 @@
+#!/bin/bash
+# Quelo Disk Utility — swap solo in zram (niente swap su disco/USB).
+# Dimensione: min(35% RAM, 2048 MiB). Algoritmo: migliore disponibile (preferenza lzo-rle).
+set -euo pipefail
+
+readonly ZRAM_DEV="/dev/zram0"
+readonly PERCENT=35
+readonly MAX_MIB=2048
+readonly PRIORITY=1000
+readonly ALGO_PREF=(lzo-rle lzo lz4 lz4hc zstd deflate)
+
+quelo_zram_size_bytes() {
+  local mem_kib size_bytes max_bytes
+  mem_kib="$(awk '/MemTotal/{print $2; exit}' /proc/meminfo)"
+  [[ -n "${mem_kib}" && "${mem_kib}" -gt 0 ]] || {
+    echo "quelo-zram: MemTotal non leggibile" >&2
+    return 1
+  }
+  size_bytes=$((mem_kib * 1024 * PERCENT / 100))
+  max_bytes=$((MAX_MIB * 1024 * 1024))
+  if ((size_bytes > max_bytes)); then
+    size_bytes="${max_bytes}"
+  fi
+  if ((size_bytes < 64 * 1024 * 1024)); then
+    size_bytes=$((64 * 1024 * 1024))
+  fi
+  printf '%s\n' "${size_bytes}"
+}
+
+quelo_zram_list_algos() {
+  local raw
+  [[ -r /sys/block/zram0/comp_algorithm ]] || return 1
+  raw="$(tr -d '\n[]' < /sys/block/zram0/comp_algorithm)"
+  printf '%s\n' "${raw}"
+}
+
+# Sceglie e imposta un algoritmo supportato dal kernel (lzo-rle spesso assente).
+quelo_zram_set_algo() {
+  local avail pref token
+  avail="$(quelo_zram_list_algos)" || return 1
+  for pref in "${ALGO_PREF[@]}"; do
+    for token in ${avail}; do
+      [[ "${token}" == "${pref}" ]] || continue
+      if echo -n "${pref}" > /sys/block/zram0/comp_algorithm 2>/dev/null; then
+        printf '%s' "${pref}"
+        return 0
+      fi
+    done
+  done
+  for token in ${avail}; do
+    [[ -n "${token}" ]] || continue
+    if echo -n "${token}" > /sys/block/zram0/comp_algorithm 2>/dev/null; then
+      printf '%s' "${token}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+start() {
+  local size_bytes size_mib algo_used
+  if swapon --show=NAME --noheadings 2>/dev/null | grep -qx "${ZRAM_DEV}"; then
+    logger -t quelo-zram "già attivo"
+    return 0
+  fi
+  size_bytes="$(quelo_zram_size_bytes)"
+  size_mib=$((size_bytes / 1024 / 1024))
+
+  modprobe zram || {
+    echo "quelo-zram: modprobe zram fallito" >&2
+    return 1
+  }
+  if [[ ! -b "${ZRAM_DEV}" ]]; then
+    echo 1 > /sys/class/zram-control/hot_add 2>/dev/null || true
+  fi
+  [[ -b "${ZRAM_DEV}" ]] || {
+    echo "quelo-zram: ${ZRAM_DEV} assente" >&2
+    return 1
+  }
+
+  if [[ -r /sys/block/zram0/reset ]]; then
+    echo 1 > /sys/block/zram0/reset 2>/dev/null || true
+  fi
+
+  algo_used="$(quelo_zram_set_algo)" || algo_used="default"
+  echo -n "${size_bytes}" > /sys/block/zram0/disksize
+  mkswap "${ZRAM_DEV}" >/dev/null
+  swapon -p "${PRIORITY}" "${ZRAM_DEV}"
+  logger -t quelo-zram "OK ${size_mib} MiB algo=${algo_used} prio=${PRIORITY} (max ${MAX_MIB} MiB, ${PERCENT}% RAM)"
+}
+
+stop() {
+  if swapon --show=NAME --noheadings 2>/dev/null | grep -qx "${ZRAM_DEV}"; then
+    swapoff "${ZRAM_DEV}" || true
+  fi
+  if [[ -b "${ZRAM_DEV}" && -r /sys/block/zram0/reset ]]; then
+    echo 1 > /sys/block/zram0/reset 2>/dev/null || true
+  fi
+  modprobe -r zram 2>/dev/null || true
+  logger -t quelo-zram "stop"
+}
+
+status() {
+  if command -v zramctl >/dev/null 2>&1 && [[ -b "${ZRAM_DEV}" ]]; then
+    zramctl "${ZRAM_DEV}"
+  fi
+  swapon --show || true
+}
+
+case "${1:-}" in
+  start) start ;;
+  stop) stop ;;
+  status) status ;;
+  restart) stop; start ;;
+  *)
+    echo "Uso: $0 start|stop|restart|status" >&2
+    exit 1
+    ;;
+esac

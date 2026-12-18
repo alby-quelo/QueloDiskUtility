@@ -1,0 +1,38 @@
+#!/bin/sh
+# Quelo Disk Utility — NetworkManager, ModemManager, Ethernet autoconnect, NTP
+set -e
+
+echo "[quelo] Enabling network stack (NM + ModemManager + Ethernet auto-DHCP + NTP)..."
+
+chmod 755 /usr/local/sbin/quelo-nm-eth-autoconnect
+
+if [ -f /etc/NetworkManager/dispatcher.d/10-quelo-eth-dhcp ]; then
+	chmod 755 /etc/NetworkManager/dispatcher.d/10-quelo-eth-dhcp
+fi
+
+if [ -f /etc/NetworkManager/dispatcher.d/99-quelo-ntp ]; then
+	chmod 755 /etc/NetworkManager/dispatcher.d/99-quelo-ntp
+fi
+
+if [ -f /etc/NetworkManager/conf.d/10-quelo-ethernet.conf ]; then
+	chmod 644 /etc/NetworkManager/conf.d/10-quelo-ethernet.conf
+fi
+
+if [ -f /etc/systemd/timesyncd.conf.d/quelo-ntp.conf ]; then
+	chmod 644 /etc/systemd/timesyncd.conf.d/quelo-ntp.conf
+fi
+
+if [ -f /etc/modprobe.d/rtw88-usb2.conf ]; then
+	chmod 644 /etc/modprobe.d/rtw88-usb2.conf
+fi
+
+if command -v systemctl >/dev/null 2>&1; then
+	systemctl enable NetworkManager.service || true
+	systemctl enable ModemManager.service || true
+	systemctl enable quelo-nm-eth-autoconnect.service || true
+	systemctl enable systemd-timesyncd.service || true
+	# DHCP è di NetworkManager: non far partire dhcpcd in parallelo
+	systemctl disable dhcpcd.service dhcpcd.socket 2>/dev/null || true
+fi
+
+echo "[quelo] Network: NM, ModemManager, Ethernet autoconnect, NTP (SIM senza PIN)."

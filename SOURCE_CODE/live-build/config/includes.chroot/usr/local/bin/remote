@@ -1,0 +1,822 @@
+#!/usr/bin/python3
+"""Quelo Disk Utility — remote: client di assistenza.
+
+Gira SULLA macchina dell'utente, dentro la sessione SSH dell'assistente.
+Step 2: aggancio al supervisore quelo-session via /run/quelo-du/remote.sock,
+istantanea da /dev/vcsa1 e streaming vivo; tastiera locale della macchina bloccata;
+Alt+esc (ESC ESC) o caduta = DETACH: TUI dov'e', tastiera all'utente.
+Step 4 (versione B): controllo dimensioni (rifiuto motivato se la finestra e'
+piu' piccola della console) e memoria dell'ultima griglia in
+QUELO-DATA/config/remote.conf; `remote --dimentica` la cancella.
+Log: tag quelo-remote. Mai segreti.
+"""
+import atexit
+import base64
+import datetime
+import os
+import re
+import select
+import shutil
+import socket
+import subprocess
+import sys
+import termios
+import time
+import tty
+
+SOCK = "/run/quelo-du/remote.sock"
+LAYOUT = "/run/quelo-menu-layout"
+CONF_DIR = "/media/quelo-du-data/config"
+CONF = os.path.join(CONF_DIR, "remote.conf")
+TAG = "quelo-remote"
+# Comandi privati che la TUI manda nel flusso (stessa convenzione di
+# quelo-box-shell): \033]777;quelo;<cmd>\007. Servono a dire al client quando
+# un'applicazione a tutto schermo (mc) prende lo schermo: li' lo sfondo-logo
+# va tolto, altrimenti il logo resta dietro i pannelli.
+MARK_OSC = b"\x1b]777;quelo;"
+# Autowrap spento: la console della macchina lo ignora, kitty no (vedi
+# togli_autowrap_off).
+WRAP_OFF = b"\x1b[?7l"
+
+# Id delle immagini kitty: uno nuovo a ogni invio, cosi' non si riusa mai un id
+# gia' visto dal terminale.
+KITTY_ID = 1
+
+
+def nuovo_id():
+    global KITTY_ID
+    KITTY_ID += 1
+    return KITTY_ID
+
+_RAW_SAVED = None
+
+
+def raw_on():
+    """Terminale del client in raw SUBITO, prima di ogni altra cosa.
+
+    Senza, i tasti premuti durante la sonda DA1 e l'attesa dell'istantanea
+    finiscono nel buffer canonico e vengono stampati in eco: restavano a video
+    i ^[[A^[[B^[[C delle frecce (bug 0.178). Il ripristino e' garantito da
+    atexit, cosi' vale per tutte le uscite, errori compresi.
+    """
+    global _RAW_SAVED
+    try:
+        _RAW_SAVED = termios.tcgetattr(0)
+    except (termios.error, OSError):
+        _RAW_SAVED = None
+        return
+    tty.setraw(0)
+    atexit.register(raw_off)
+
+
+def raw_off():
+    global _RAW_SAVED
+    if _RAW_SAVED is None:
+        return
+    try:
+        termios.tcsetattr(0, termios.TCSADRAIN, _RAW_SAVED)
+    except (termios.error, OSError):
+        pass
+    _RAW_SAVED = None
+
+
+def log(msg):
+    try:
+        subprocess.run(["logger", "-t", TAG, "--", msg], check=False)
+    except Exception:
+        pass
+
+
+def out(msg):
+    # \r\n e non \n: il terminale e' in raw, senza CR le righe andrebbero a
+    # scaletta (in canonico il CR in piu' e' innocuo).
+    scrivi_sicuro((msg + "\r\n").encode())
+
+
+def console_grid():
+    cols = rows = 0
+    try:
+        with open(LAYOUT, "r", errors="replace") as fp:
+            for line in fp:
+                if line.startswith("COLS="):
+                    cols = int(line.split("=", 1)[1].strip() or 0)
+                elif line.startswith("ROWS="):
+                    rows = int(line.split("=", 1)[1].strip() or 0)
+    except (OSError, ValueError):
+        return (0, 0)
+    return (cols, rows)
+
+
+def conf_read():
+    data = {}
+    try:
+        with open(CONF, "r", errors="replace") as fp:
+            for line in fp:
+                if "=" in line:
+                    k, v = line.strip().split("=", 1)
+                    data[k] = v
+    except OSError:
+        pass
+    return data
+
+
+def conf_write(client_g, console_g, esito):
+    try:
+        os.makedirs(CONF_DIR, exist_ok=True)
+        with open(CONF, "w") as fp:
+            fp.write("console=%s\n" % console_g)
+            fp.write("client=%s\n" % client_g)
+            fp.write("esito=%s\n" % esito)
+            fp.write("data=%s\n"
+                     % datetime.datetime.now().isoformat(timespec="seconds"))
+    except OSError as exc:
+        log("remote.conf non scrivibile: %s" % exc)
+
+
+def have(cmd):
+    return shutil.which(cmd) is not None
+
+
+def sixel_support():
+    """Chiede al terminale (DA1: ESC[c) se supporta SIXEL. True/False."""
+    if not os.isatty(0):
+        return False
+    if not (have("quelo-fb-screenshot") and have("img2sixel")):
+        log("immagine: quelo-fb-screenshot/img2sixel assenti - solo testo")
+        return False
+    import time
+    reply = b""
+    try:
+        os.write(1, b"\x1b[c")
+        deadline = time.time() + 0.6
+        while time.time() < deadline:
+            r, _, _ = select.select([0], [], [], 0.1)
+            if not r:
+                continue
+            chunk = os.read(0, 64)
+            if not chunk:
+                break
+            reply += chunk
+            if b"c" in reply:
+                break
+    except OSError:
+        pass
+    m = re.search(rb"\x1b\[\?([0-9;]*)c", reply)
+    ok = bool(m) and ("4" in m.group(1).decode().split(";"))
+    log("immagine: DA1 %r -> sixel=%s" % (reply[:40], ok))
+    return ok
+
+
+def terminal_pixels():
+    """Dimensione in pixel dell'area di testo, chiesta al terminale (CSI 14 t).
+
+    Serve a far stare la foto ESATTAMENTE nella finestra: se l'immagine e' piu'
+    grande, xterm fa scorrere lo schermo e la foto sparisce (visto sulla macchina).
+    """
+    if not os.isatty(0):
+        return (0, 0)
+    try:
+        os.write(1, b"\x1b[14t")
+        scadenza = time.time() + 0.4
+        buf = b""
+        while time.time() < scadenza:
+            r, _, _ = select.select([0], [], [], 0.05)
+            if not r:
+                continue
+            chunk = os.read(0, 64)
+            if not chunk:
+                break
+            buf += chunk
+            m = re.search(rb"\x1b\[4;(\d+);(\d+)t", buf)
+            if m:
+                return (int(m.group(2)), int(m.group(1)))
+    except OSError:
+        pass
+    return (0, 0)
+
+
+def scale_png(png, larghezza, altezza):
+    """Ridimensiona il PNG a larghezza x altezza ESATTI (PIL c'e' sulla macchina)."""
+    fuori = "/tmp/quelo-remote-scaled.png"
+    try:
+        from PIL import Image
+        with Image.open(png) as img:
+            img.resize((larghezza, altezza)).save(fuori, format="PNG")
+        return fuori
+    except Exception as exc:                 # PIL assente o immagine strana
+        log("istantanea: scala esatta non possibile (%s)" % exc)
+        return ""
+
+
+def take_snapshot(cols, rows):
+    """Istantanea vera (SIXEL) con lo strumento di casa quelo-fb-screenshot.
+
+    fbgrab non si usa piu': quello di Debian e' un wrapper che pretende
+    netpbm/ImageMagick per produrre il PNG, e nell'ISO non ci sono (bug 0.178).
+    quelo-fb-screenshot legge /dev/fb0 e stampa il percorso del PNG creato.
+    """
+    png = ""
+    try:
+        res = subprocess.run(["/usr/local/bin/quelo-fb-screenshot"],
+                             stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, check=False)
+        righe = res.stdout.decode("utf-8", "replace").strip().splitlines()
+        png = righe[-1] if righe else ""
+        log("istantanea: quelo-fb-screenshot rc=%d path=%s"
+            % (res.returncode, png or "?"))
+        if res.returncode != 0 or not png or not os.path.exists(png):
+            return False
+        px_w, px_h = terminal_pixels()
+        if px_w > 0 and px_h > 0:
+            scalato = scale_png(png, px_w, px_h)
+            sorgente = scalato or png
+            w, h = px_w, px_h
+            log("istantanea: area di testo %dx%d px" % (px_w, px_h))
+        else:
+            sorgente = png
+            # Ripiego prudente: sotto le celle reali (6x13 px per carattere),
+            # così la foto resta dentro la finestra anche senza misura.
+            w = max(320, cols * 6)
+            h = max(200, rows * 13)
+            log("istantanea: misura in pixel non disponibile, uso %dx%d" % (w, h))
+        res = subprocess.run(["img2sixel", "-w", str(w), "-h", str(h), sorgente],
+                             stdout=subprocess.PIPE, check=False)
+        log("istantanea: img2sixel rc=%d (%d byte di uscita)"
+            % (res.returncode, len(res.stdout)))
+        if res.returncode != 0 or not res.stdout:
+            return False
+        # Cursore in alto a sinistra e schermo pulito: il sixel si disegna da
+        # dove sta il cursore, e dopo il testo sta in fondo (immagine persa).
+        os.write(1, b"\x1b[0m\x1b[H\x1b[2J")
+        os.write(1, res.stdout)
+        return True
+    except OSError as exc:
+        log("istantanea: errore %s" % exc)
+        return False
+    finally:
+        # I PNG sono solo di servizio: la cartella screens/ non va sporcata.
+        if png:
+            try:
+                os.unlink(png)
+            except OSError:
+                pass
+        try:
+            os.unlink("/tmp/quelo-remote-scaled.png")
+        except OSError:
+            pass
+
+
+def kitty_mode():
+    """Vero se il terminale e' kitty (unico che disegna immagini dietro al testo)."""
+    return ("kitty" in os.environ.get("TERM", "")
+            or "KITTY_WINDOW_ID" in os.environ)
+
+
+def kitty_png(png, cols, rows, z=-1, ident=1):
+    """Manda un PNG da file a kitty; z<0 = dietro al testo."""
+    try:
+        with open(png, "rb") as fp:
+            dati = fp.read()
+    except OSError as exc:
+        log("kitty: lettura %s fallita: %s" % (png, exc))
+        return False
+    return kitty_png_dati(dati, cols, rows, z=z, ident=ident)
+
+
+def kitty_png_dati(dati_png, cols, rows, z=-1, ident=1):
+    """Manda un PNG (gia' in memoria) a kitty; z<0 = dietro al testo."""
+    dati = base64.standard_b64encode(dati_png).decode("ascii")
+    pezzi = [dati[i:i + 3000] for i in range(0, len(dati), 3000)]
+    try:
+        for n, pezzo in enumerate(pezzi):
+            ultimo = n == len(pezzi) - 1
+            if n == 0:
+                # C=1: NON spostare il cursore dopo aver posizionato l'immagine.
+                # Senza, il cursore finisce sotto l'immagine (che copre tutte le
+                # righe), il terminale scorre di una riga e il testo va fuori
+                # registro (righe doppie, visto sulla macchina).
+                ctrl = ("i=%d,f=100,a=T,z=%d,C=1,c=%d,r=%d,q=2,m=%d"
+                        % (ident, z, cols, rows, 0 if ultimo else 1))
+            else:
+                ctrl = "m=%d" % (0 if ultimo else 1)
+            os.write(1, ("\x1b_G%s;%s\x1b\\" % (ctrl, pezzo)).encode())
+        return True
+    except OSError as exc:
+        log("kitty: invio immagine fallito: %s" % exc)
+        return False
+
+
+def kitty_delete(ident):
+    try:
+        os.write(1, ("\x1b_Ga=d,d=i,i=%d\x1b\\" % ident).encode())
+    except OSError:
+        pass
+
+
+def kitty_delete_tutto():
+    """Cancella TUTTE le immagini del terminale (pulizia best-effort)."""
+    try:
+        os.write(1, b"\x1b_Ga=d,d=a\x1b\\")
+    except OSError:
+        pass
+
+
+# Tasti che kitty/xterm mandano nella forma "xterm" ma che mc (e la TUI) si
+# aspettano nella forma della CONSOLE LINUX: mc gira con TERM=linux, quindi per
+# lui F1..F5 sono ESC[[A..ESC[[E e Home/End sono ESC[1~/ESC[4~. Dal client
+# arrivano ESC O P..S (o ESC[11~..14~) e mc non li riconosce: F3 non faceva
+# nulla e F4 apriva il dialogo sbagliato.
+TASTI_CONSOLE = (
+    (b"\x1bOP", b"\x1b[[A"),      # F1
+    (b"\x1bOQ", b"\x1b[[B"),      # F2
+    (b"\x1bOR", b"\x1b[[C"),      # F3
+    (b"\x1bOS", b"\x1b[[D"),      # F4
+    (b"\x1b[11~", b"\x1b[[A"),
+    (b"\x1b[12~", b"\x1b[[B"),
+    (b"\x1b[13~", b"\x1b[[C"),
+    (b"\x1b[14~", b"\x1b[[D"),
+    (b"\x1b[15~", b"\x1b[[E"),    # F5
+    (b"\x1bOH", b"\x1b[1~"),      # Home
+    (b"\x1bOF", b"\x1b[4~"),      # End
+    (b"\x1b[H", b"\x1b[1~"),
+    (b"\x1b[F", b"\x1b[4~"),
+)
+
+
+def traduci_tasti(dati, coda):
+    """Porta i tasti funzione xterm/kitty nella forma della console linux.
+
+    Torna (byte_da_mandare, coda_incompleta): una sequenza puo' arrivare
+    spezzata su due letture, quindi si tiene da parte il prefisso.
+    """
+    buf = coda + dati
+    for da, a in TASTI_CONSOLE:
+        if da in buf:
+            buf = buf.replace(da, a)
+    coda = b""
+    for da, _a in TASTI_CONSOLE:
+        for n in range(len(da) - 1, 1, -1):
+            if buf.endswith(da[:n]) and len(da[:n]) > len(coda):
+                coda = da[:n]
+    if coda:
+        buf = buf[:-len(coda)]
+    return buf, coda
+
+
+def togli_autowrap_off(dati, coda):
+    """Toglie ESC[?7l (autowrap spento) dal flusso destinato a kitty.
+
+    La console della macchina IGNORA DECAWM, quindi mc (che manda rmam = ESC[?7l
+    all'avvio) scrive righe da 170 caratteri contando sull'autowrap. kitty
+    invece lo rispetta: col cursore fermo sull'ultima colonna le righe si
+    sovrascrivono e lo schermo si scompone (riproducendo il
+    flusso in tmux 170x54 si vede giusto, perche' anche tmux lo ignora).
+    Si toglie solo mentre gira un'applicazione a tutto schermo.
+    """
+    buf = coda + dati
+    fuori = buf.replace(WRAP_OFF, b"")
+    coda = b""
+    # una sequenza puo' arrivare spezzata su due letture: si tiene la coda
+    for n in range(min(len(WRAP_OFF) - 1, len(fuori)), 1, -1):
+        if fuori.endswith(WRAP_OFF[:n]):
+            coda = fuori[-n:]
+            fuori = fuori[:-n]
+            break
+    return fuori, coda
+
+
+def separa_comandi(buf):
+    """Toglie dal flusso i comandi OSC \\033]777;quelo;<cmd>\\007.
+
+    Torna (byte_da_mostrare, coda_incompleta, [comandi]). La coda serve perche'
+    un comando puo' arrivare spezzato su due letture del socket.
+    """
+    fuori = []
+    comandi = []
+    while True:
+        i = buf.find(MARK_OSC)
+        if i < 0:
+            taglia = len(buf)
+            # Si tiene da parte solo un prefisso di almeno 2 byte (\033]):
+            # un ESC isolato puo' essere l'inizio di un'altra sequenza e non va
+            # trattenuto, altrimenti l'ultimo byte a video aspetta il blocco dopo.
+            for n in range(min(len(MARK_OSC) - 1, len(buf)), 1, -1):
+                if buf.endswith(MARK_OSC[:n]):
+                    taglia = len(buf) - n
+                    break
+            fuori.append(buf[:taglia])
+            buf = buf[taglia:]
+            return b"".join(fuori), buf, comandi
+        fuori.append(buf[:i])
+        j = buf.find(b"\x07", i)
+        if j < 0:
+            return b"".join(fuori), buf[i:], comandi
+        comandi.append(bytes(buf[i + len(MARK_OSC):j]))
+        buf = buf[j + 1:]
+
+
+def app_tutto_schermo():
+    """Vero se un'applicazione a tutto schermo (mc) tiene lo schermo adesso."""
+    return os.path.exists("/run/quelo-du/app")
+
+
+def kitty_background(cols, rows):
+    """Sfondo VERO: stesso logo della macchina, composto allo stesso modo.
+
+    La macchina (quelo-show-logo) apre /usr/share/quelo-du/branding/logo-menu.png,
+    lo scala di min(W/w, H/h) con LANCZOS e lo centra spostato di 24 px a
+    sinistra su fondo nero. Qui si fa identico e si manda a kitty DIETRO al
+    testo (z=-1), cosi' la TUI resta viva e leggibile sopra.
+    """
+    percorso = "/usr/share/quelo-du/branding/logo-menu.png"
+    if not os.path.exists(percorso):
+        log("kitty: sfondo %s assente" % percorso)
+        return False
+    px_w, px_h = terminal_pixels()
+    if px_w <= 0 or px_h <= 0:
+        px_w, px_h = cols * 8, rows * 16
+    fuori = "/tmp/quelo-kitty-sfondo.png"
+    try:
+        from PIL import Image
+        with Image.open(percorso) as logo:
+            logo = logo.convert("RGBA")
+            scala = min(px_w / logo.width, px_h / logo.height)
+            nuovo = (max(1, int(logo.width * scala)),
+                     max(1, int(logo.height * scala)))
+            logo = logo.resize(nuovo, Image.Resampling.LANCZOS)
+            sfondo = Image.new("RGBA", (px_w, px_h), (0, 0, 0, 255))
+            sfondo.alpha_composite(logo, (max(0, (px_w - logo.width) // 2 - 24),
+                                          (px_h - logo.height) // 2))
+            sfondo.convert("RGB").save(fuori, format="PNG", optimize=True)
+    except Exception as exc:
+        log("kitty: sfondo non composto (%s)" % exc)
+        return False
+    os.write(1, b"\x1b[1;1H")
+    ok = kitty_png(fuori, cols, rows, z=-1, ident=nuovo_id())
+    try:
+        os.unlink(fuori)
+    except OSError:
+        pass
+    log("kitty: sfondo %dx%d px inviato (%s)" % (px_w, px_h, "ok" if ok else "no"))
+    return ok
+
+
+def kitty_photo(cols, rows):
+    """Foto vera dello schermo della macchina, SOPRA al testo (id 2): si toglie al tasto dopo."""
+    png = ""
+    try:
+        res = subprocess.run(["/usr/local/bin/quelo-fb-screenshot"],
+                             stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, check=False)
+        righe = res.stdout.decode("utf-8", "replace").strip().splitlines()
+        png = righe[-1] if righe else ""
+        log("foto kitty: quelo-fb-screenshot rc=%d path=%s"
+            % (res.returncode, png or "?"))
+        if res.returncode != 0 or not png or not os.path.exists(png):
+            return False
+        os.write(1, b"\x1b[1;1H")
+        return kitty_png(png, cols, rows, z=0, ident=2)
+    except OSError as exc:
+        log("foto kitty: errore %s" % exc)
+        return False
+    finally:
+        if png:
+            try:
+                os.unlink(png)
+            except OSError:
+                pass
+
+
+def read_snapshot():
+    """Chiede al supervisore l'istantanea ANSI corrente, su una connessione a parte.
+
+    Serve dopo l'immagine SIXEL: quella e' in pixel, il testo e' in celle e
+    sovrapposti non si allineano mai (visto sulla macchina). Con
+    l'istantanea ANSI si ridisegna la griglia pulita.
+    """
+    sock = None
+    try:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        sock.settimeout(5.0)
+        sock.connect(SOCK)
+        sock.sendall(b"SNAP\n")
+        buf = b""
+        while b"\n" not in buf:
+            chunk = sock.recv(4096)
+            if not chunk:
+                return b""
+            buf += chunk
+        line, rest = buf.split(b"\n", 1)
+        if not line.startswith(b"SNAPLEN "):
+            log("istantanea ANSI: risposta inattesa %r" % line[:40])
+            return b""
+        atteso = int(line.split()[1])
+        snap = rest
+        while len(snap) < atteso:
+            chunk = sock.recv(65536)
+            if not chunk:
+                break
+            snap += chunk
+        return snap[:atteso]
+    except (OSError, ValueError) as exc:
+        log("istantanea ANSI non richiesta: %s" % exc)
+        return b""
+    finally:
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+
+def scrivi_sicuro(dati):
+    """Scrive sul terminale senza potersi bloccare, ma SENZA troncare.
+
+    Passano di qui solo il FILMATO dello schermo e i messaggi di uscita: se
+    l'ssh e' morto (rete caduta) il buffer e' pieno e una scrittura bloccante
+    fermerebbe il client, che non vedrebbe mai il distacco (la finestra kitty restava aperta). Si chiede a select se il terminale e'
+    scrivibile: se non lo e', si salta il pezzo (quello schermo non lo vede piu'
+    nessuno).
+
+    Le scritture di PROTOCOLLO (immagini kitty, istantanea) NON passano di qui:
+    vanno scritte per INTERO, altrimenti kitty resta a meta' sequenza e si ferma
+    come una fotografia.
+    """
+    try:
+        _, w, _ = select.select([], [1], [], 0.2)
+    except (OSError, ValueError):
+        return
+    if not w:
+        return
+    try:
+        os.write(1, dati)
+    except OSError:
+        return
+
+
+def main():
+    args = sys.argv[1:]
+    if "--dimentica" in args:
+        try:
+            os.unlink(CONF)
+            out("remote: memoria cancellata (%s)" % CONF)
+            log("memoria cancellata")
+        except FileNotFoundError:
+            out("remote: nessuna memoria da cancellare")
+        except OSError as exc:
+            out("remote: impossibile cancellare %s: %s" % (CONF, exc))
+            return 1
+        return 0
+    if "-h" in args or "--help" in args:
+        out("uso: remote [--dimentica] [--immagine] [--help]")
+        return 0
+
+    raw_on()
+
+    ccols_cons, crows_cons = console_grid()
+    try:
+        ccols, crows = os.get_terminal_size(0)
+    except OSError:
+        ccols, crows = 80, 24
+    if ccols_cons > 0 and crows_cons > 0:
+        if ccols < ccols_cons or crows < crows_cons:
+            out("remote: finestra %dx%d TROPPO PICCOLA — serve almeno %dx%d "
+                "(riduci il font della finestra: remote-client.sh --ferro-res)"
+                % (ccols, crows, ccols_cons, crows_cons))
+            log("rifiutato: finestra %dx%d < console %dx%d"
+                % (ccols, crows, ccols_cons, crows_cons))
+            conf_write("%dx%d" % (ccols, crows),
+                       "%dx%d" % (ccols_cons, crows_cons), "rifiutato")
+            return 3
+        mem = conf_read()
+        if mem.get("console") == ("%dx%d" % (ccols_cons, crows_cons)):
+            log("griglia ricordata: console %dx%d (ultimo client %s, %s)"
+                % (ccols_cons, crows_cons, mem.get("client", "?"),
+                   mem.get("data", "?")))
+    else:
+        log("layout non leggibile (%s): controllo dimensioni saltato" % LAYOUT)
+
+    # Step 5: istantanea vera (SIXEL) prima di agganciare, se il terminale la supporta.
+    # Alt+S resta alla TUI (screenshot su QUELO-DATA); qui si usa Alt+G.
+    # Niente foto prima dell'aggancio: si entra SUBITO.
+    # In kitty c'e' lo sfondo vero dietro al testo; negli altri terminali la
+    # foto si chiede con Alt+G (in xterm testo e immagine non possono convivere).
+    kitty = kitty_mode()
+    image = (not kitty) and (sixel_support() or ("--immagine" in args))
+    log("terminale %s: kitty=%s, sixel=%s"
+        % (os.environ.get("TERM", "?"), kitty, image))
+
+    if not os.path.exists(SOCK):
+        out("remote: socket %s assente — il supervisore e' attivo?" % SOCK)
+        return 1
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock.connect(SOCK)
+    except OSError as exc:
+        out("remote: connessione a %s fallita: %s" % (SOCK, exc))
+        return 1
+    try:
+        # TRASPARENTE in kitty: il fondo nero dell'istantanea diventa
+        # "predefinito", cosi' non copre lo sfondo immagine.
+        sock.sendall(("HELLO 1 %d %d%s\n"
+                      % (ccols, crows,
+                         " TRASPARENTE" if kitty else "")).encode())
+    except OSError as exc:
+        out("remote: invio handshake fallito: %s" % exc)
+        return 1
+    buf = b""
+    # Se il supervisore non risponde si esce con un messaggio chiaro invece di
+    # restare appesi in recv per sempre.
+    sock.settimeout(5.0)
+    while b"\n" not in buf:
+        try:
+            chunk = sock.recv(4096)
+        except socket.timeout:
+            out("remote: il supervisore non risponde (nessun OK entro 5 s)")
+            log("handshake: timeout 5 s")
+            return 1
+        except OSError as exc:
+            out("remote: lettura risposta fallita: %s" % exc)
+            return 1
+        if not chunk:
+            out("remote: il supervisore ha chiuso la connessione")
+            return 1
+        buf += chunk
+    line, rest = buf.split(b"\n", 1)
+    line = line.decode("utf-8", "replace").strip()
+    if line == "BUSY":
+        out("remote: sessione gia' agganciata da un altro client")
+        return 1
+    if not line.startswith("OK "):
+        out("remote: risposta inattesa dal supervisore: %s" % line)
+        return 1
+    parts = line.split()
+    snap_len = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 0
+    sock.settimeout(None)
+    snap = rest
+    while len(snap) < snap_len:
+        try:
+            chunk = sock.recv(65536)
+        except OSError:
+            break
+        if not chunk:
+            break
+        snap += chunk
+    if snap:
+        os.write(1, snap[:snap_len])
+    pending = snap[snap_len:]
+    conf_write("%dx%d" % (ccols, crows),
+               "%dx%d" % (ccols_cons, crows_cons), "agganciato")
+    log("agganciato: finestra %dx%d, console %dx%d, istantanea %d byte"
+        % (ccols, crows, ccols_cons, crows_cons, snap_len))
+
+    motivo = "chiusura"
+    immagine_visibile = False
+    foto_in_primo_piano = False
+    # Sfondo-logo: si mostra solo quando lo schermo e' della TUI. Se mc e' gia'
+    # aperto (file di stato) non lo si manda affatto.
+    sfondo_visibile = False
+    if kitty:
+        # Residui di sessioni precedenti: kitty tiene le immagini, e un logo
+        # rimasto li' resterebbe visibile anche sopra mc.
+        kitty_delete_tutto()
+    if kitty and not app_tutto_schermo():
+        kitty_background(ccols, crows)
+        sfondo_visibile = True
+    elif kitty:
+        # Aggancio mentre mc e' gia' aperto: nessuno sfondo (le immagini sono
+        # state cancellate qui sopra), cosi' mc resta su fondo nero.
+        sfondo_visibile = False
+    coda = pending
+    # Coda della traduzione tasti (F1..F5, Home/End) verso la forma console.
+    coda_tasti = b""
+    # Immagine da (ri)mettere quando l'output tace: un ESC[2J uccide le immagini
+    # a z<0 (provato con screenshot), e la TUI dopo mc ridisegna
+    # con un clear. Quindi non si mette subito: si aspetta che la TUI finisca.
+    richiesta = None
+    ultimo_output = time.time()
+    coda_wrap = b""
+    # Vero mentre un'applicazione a tutto schermo (mc) tiene lo schermo: serve
+    # a togliere ESC[?7l dal flusso (vedi togli_autowrap_off).
+    app_mode = bool(kitty and app_tutto_schermo())
+    try:
+        while True:
+            try:
+                rlist, _, _ = select.select([0, sock], [], [], 0.4)
+            except InterruptedError:
+                continue
+            if richiesta and not rlist and (time.time() - ultimo_output) > 0.35:
+                if richiesta == "app":
+                    if kitty and sfondo_visibile:
+                        # Cancellare l'immagine funziona (d=a); "impilare" un
+                        # coperchio nero sopra no: kitty accetta il comando ma
+                        # il logo resta visibile (provato sulla macchina,
+                        # log "coperchio nero ... (ok)" e logo ancora a video).
+                        kitty_delete_tutto()
+                        sfondo_visibile = False
+                        log("kitty: sfondo tolto (applicazione a tutto schermo)")
+                else:
+                    # "tui": schermo di nuovo della TUI. Si rimette SEMPRE lo
+                    # sfondo (delete + invio): il ridisegno che segue puo' avere
+                    # un clear che cancella le immagini, e non e' detto che il
+                    # client sapesse di averle perse (shell, mc, resize).
+                    if kitty:
+                        kitty_delete_tutto()
+                        kitty_background(ccols, crows)
+                        sfondo_visibile = True
+                richiesta = None
+            if 0 in rlist:
+                data = os.read(0, 4096)
+                if not data:
+                    motivo = "stdin chiuso"
+                    break
+                # In kitty la foto sta SOPRA al testo: al primo tasto si toglie
+                # e si torna a vedere lo sfondo con la TUI viva.
+                if foto_in_primo_piano:
+                    kitty_delete(2)
+                    foto_in_primo_piano = False
+                # Dopo un'immagine SIXEL lo schermo e' in pixel: al primo tasto
+                # ridisegno la griglia di testo e poi mando il tasto, cosi' la
+                # sessione torna leggibile (immagine e testo non si allineano).
+                if immagine_visibile:
+                    snap = read_snapshot()
+                    if snap:
+                        os.write(1, b"\x1b[0m\x1b[2J\x1b[H" + snap)
+                    immagine_visibile = False
+                # Stacco: Ctrl+] NON e' usabile su tastiera italiana (] vuole
+                # AltGr) e Alt+esc lo intercetta il window manager. Quindi:
+                # Ctrl+Q e Alt+Q.
+                if b"\x1d" in data:
+                    motivo = "Ctrl+]"
+                    break
+                if b"\x11" in data:
+                    motivo = "Ctrl+Q"
+                    break
+                if b"\x1bq" in data:
+                    motivo = "Alt+Q"
+                    break
+                if b"\x1b\x1b" in data:
+                    motivo = "Alt+esc"
+                    break
+                if kitty and (b"\x1bg" in data or b"\xe7" in data):
+                    if kitty_photo(ccols, crows):
+                        foto_in_primo_piano = True
+                    continue
+                if image and (b"\x1bg" in data or b"\xe7" in data):
+                    take_snapshot(ccols, crows)
+                    immagine_visibile = True
+                    continue
+                tasti, coda_tasti = traduci_tasti(data, coda_tasti)
+                try:
+                    if tasti:
+                        sock.sendall(tasti)
+                except OSError as exc:
+                    motivo = "socket chiuso (%s)" % exc
+                    break
+            if sock in rlist:
+                try:
+                    data = sock.recv(65536)
+                except OSError:
+                    data = b""
+                if not data:
+                    motivo = "supervisore disconnesso"
+                    break
+                puliti, coda, comandi = separa_comandi(coda + data)
+                for cmd in comandi:
+                    if cmd == b"app":
+                        richiesta = "app"
+                        app_mode = True
+                        if kitty:
+                            # "Pulizia totale" SUBITO, prima che arrivi mc:
+                            # schermo, scroll region,
+                            # origin mode, insert mode, charset azzerati e
+                            # autowrap acceso, cosi' mc parte da uno stato pulito
+                            # come su una console appena accesa.
+                            os.write(1, b"\x1b[0m\x1b[2J\x1b[H\x1b[r\x1b[?6l"
+                                        b"\x1b[4l\x1b(B\x1b[?7h")
+                    elif cmd == b"tui":
+                        richiesta = "tui"
+                        app_mode = False
+                if puliti:
+                    # Nessuna traduzione dei caratteri: mc scrive gia' in UTF-8.
+                    # Invece si toglie ESC[?7l mentre gira mc: kitty lo
+                    # rispetta, la console della macchina no (vedi la funzione).
+                    if app_mode and kitty:
+                        puliti, coda_wrap = togli_autowrap_off(puliti, coda_wrap)
+                    scrivi_sicuro(puliti)
+                    ultimo_output = time.time()
+    finally:
+        if kitty:
+            kitty_delete_tutto()
+        try:
+            sock.close()
+        except OSError:
+            pass
+    log("detach: %s" % motivo)
+    scrivi_sicuro(("\r\nremote staccato · tastiera restituita (%s)\r\n"
+                    % motivo).encode())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

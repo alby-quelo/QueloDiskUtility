@@ -1,0 +1,8 @@
+# Quelo Disk Utility — LED CapsLock con keymap italiana (Debian #514464).
+# Con XKBLAYOUT="it" il keycode 58 diventa CtrlL_Lock (serve per le accentate,
+# es. É): il kernel emette quindi kbd-ctrlllock, ma il trigger di default del
+# LED resta kbd-capslock e il LED non si accende mai. Lo riallineiamo al trigger
+# giusto: il LED si accende quando CapsLock e' attivo, senza toccare la mappa
+# tastiera ne' la digitazione delle accentate.
+# Forma canonica del fix Debian (bug #514464).
+ACTION=="add", SUBSYSTEM=="leds", ENV{DEVPATH}=="*/input*::capslock", ATTR{trigger}="kbd-ctrlllock"

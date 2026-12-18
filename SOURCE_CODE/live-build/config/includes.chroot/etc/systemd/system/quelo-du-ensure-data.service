@@ -1,0 +1,14 @@
+[Unit]
+Description=Quelo Disk Utility — precheck QUELO-DATA (offerta TUI se manca)
+DefaultDependencies=no
+After=local-fs.target
+Before=quelo-du-mount-data.service getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/quelo-du-ensure-data
+RemainAfterExit=yes
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

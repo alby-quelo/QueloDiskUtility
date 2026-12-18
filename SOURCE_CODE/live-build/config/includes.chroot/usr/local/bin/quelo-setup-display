@@ -1,0 +1,174 @@
+#!/bin/bash
+# Font console + layout zona menu TUI.
+# --init: SOLO layout (mai setfont — tty1 è di splash o di start-tui).
+# --font: Bold14 via quelo-tty-font + layout (chiamato da start-tui dopo wipe).
+set -uo pipefail
+
+LAYOUT_FILE="/run/quelo-menu-layout"
+FB="/sys/class/graphics/fb0/virtual_size"
+TTY_FONT=/usr/local/bin/quelo-tty-font
+# Sovrascrivibili solo per il test a build-time (assert layout in
+# quelo-align-source.sh), che esegue la funzione qui sotto invece di
+# riscriverne la matematica: due copie che divergono sono la causa della
+# regressione del riquadro (a -17 colonne, sopra Quelo).
+LOGO="${QUELO_LOGO_MENU:-/usr/share/quelo-du/branding/logo-menu.png}"
+TUI_CONF="${QUELO_TUI_CONF:-/etc/quelo-du/tui.conf}"
+
+# Questi tre valori devono restare identici a quelo-show-logo: è lui che dipinge
+# lo sfondo, e se la sua trasformazione e quella del testo divergono il menu
+# finisce fuori dal rettangolo nero (sopra Quelo, -17 colonne).
+LOGO_SHIFT_LEFT=24
+LOGO_W_FALLBACK=1024
+LOGO_H_FALLBACK=817
+
+XRES=800
+YRES=600
+
+quelo_drm_best_mode() {
+  local modes mode w h best_w=0 best_h=0
+  for modes in /sys/class/drm/card*/card*-*/modes; do
+    [[ -f "${modes}" ]] || continue
+    while read -r mode; do
+      [[ "${mode}" =~ ^([0-9]+)x([0-9]+)$ ]] || continue
+      w="${BASH_REMATCH[1]}"
+      h="${BASH_REMATCH[2]}"
+      if ((w * h > best_w * best_h)); then
+        best_w="${w}"
+        best_h="${h}"
+      fi
+    done <"${modes}"
+  done
+  if ((best_w > 0 && best_h > 0)); then
+    echo "${best_w} ${best_h}"
+    return 0
+  fi
+  return 1
+}
+
+# Larghezza/altezza dall'header IHDR del PNG (big-endian, offset 16).
+# quelo-show-logo scala in base alle dimensioni reali del file: leggerle qui
+# evita che una modifica all'artwork sposti solo lo sfondo e non il testo.
+quelo_png_size() {
+  local f="$1" bytes
+  bytes="$(od -An -tu1 -j16 -N8 "${f}" 2>/dev/null)" || return 1
+  # shellcheck disable=SC2086
+  set -- ${bytes}
+  (($# == 8)) || return 1
+  echo "$(($1 * 16777216 + $2 * 65536 + $3 * 256 + $4))" \
+    "$(($5 * 16777216 + $6 * 65536 + $7 * 256 + $8))"
+}
+
+quelo_write_layout() {
+  if read -r drm_w drm_h < <(quelo_drm_best_mode 2>/dev/null); then
+    XRES="${drm_w}"
+    YRES="${drm_h}"
+  elif [[ -r "${FB}" ]]; then
+    IFS=',' read -r XRES YRES <"${FB}" || read -r XRES YRES <"${FB}"
+  fi
+
+  CONSOLE="/dev/tty1"
+  [[ -w "${CONSOLE}" ]] || CONSOLE="/dev/console"
+
+  COLS=$(stty -F "${CONSOLE}" size 2>/dev/null | awk '{print $2}')
+  ROWS=$(stty -F "${CONSOLE}" size 2>/dev/null | awk '{print $1}')
+  COLS=${COLS:-80}
+  ROWS=${ROWS:-24}
+
+  # SAFE_* (pixel dell'artwork) è la sorgente unica della geometria: Quelo a
+  # sinistra, motto sopra, dischi sotto. Margini in caratteri non possono esserlo,
+  # perché dipendono da risoluzione, scala del logo e cella del font.
+  if [[ -f "${TUI_CONF}" ]]; then
+    # shellcheck disable=SC1090
+    source "${TUI_CONF}" 2>/dev/null || true
+  fi
+  SAFE_LEFT="${SAFE_LEFT:-247}"
+  SAFE_TOP="${SAFE_TOP:-139}"
+  SAFE_RIGHT="${SAFE_RIGHT:-984}"
+  SAFE_BOTTOM="${SAFE_BOTTOM:-622}"
+  PAD_TOP="${MENU_PAD_TOP:-1}"
+  SHIFT_COLS="${MENU_SHIFT_COLS:-1}"
+  [[ "${SHIFT_COLS}" =~ ^-?[0-9]+$ ]] || SHIFT_COLS=1
+
+  if ! read -r LOGO_W LOGO_H < <(quelo_png_size "${LOGO}" 2>/dev/null); then
+    LOGO_W="${LOGO_W_FALLBACK}"
+    LOGO_H="${LOGO_H_FALLBACK}"
+  fi
+  ((LOGO_W > 0)) || LOGO_W="${LOGO_W_FALLBACK}"
+  ((LOGO_H > 0)) || LOGO_H="${LOGO_H_FALLBACK}"
+
+  # scale = min(XRES/LOGO_W, YRES/LOGO_H), tenuta come frazione SN/SD: bash fa
+  # solo interi e arrotondare la scala sposterebbe il riquadro di più di un carattere.
+  if ((XRES * LOGO_H <= YRES * LOGO_W)); then
+    SN="${XRES}" SD="${LOGO_W}"
+  else
+    SN="${YRES}" SD="${LOGO_H}"
+  fi
+  X0=$(((XRES - LOGO_W * SN / SD) / 2 - LOGO_SHIFT_LEFT))
+  Y0=$(((YRES - LOGO_H * SN / SD) / 2))
+  ((X0 < 0)) && X0=0
+  ((Y0 < 0)) && Y0=0
+
+  # Da pixel a caratteri senza materializzare la cella: a 1366x768 la cella è
+  # 8,03 px e arrotondarla a 8 sbaglia di 5 px sul bordo destro. Bordo iniziale
+  # per eccesso e finale per difetto, così il riquadro sta dentro la zona nera.
+  PX_L=$((X0 + SAFE_LEFT * SN / SD))
+  PX_T=$((Y0 + SAFE_TOP * SN / SD))
+  PX_R=$((X0 + SAFE_RIGHT * SN / SD))
+  PX_B=$((Y0 + SAFE_BOTTOM * SN / SD))
+  MENU_COL=$(((PX_L * COLS + XRES - 1) / XRES))
+  MENU_ROW=$(((PX_T * ROWS + YRES - 1) / YRES + PAD_TOP))
+  # Il testo appoggiato al bordo sinistro della zona nera sta un
+  # filo troppo a sinistra. Lo scostamento e' in COLONNE, non in pixel, cosi'
+  # e' lo stesso carattere di margine su ogni monitor (la cella e' ~8 px a
+  # tutte le risoluzioni che ci interessano). Qui e non nei disegni: tutta la
+  # TUI - menu, liste, barre, legenda - parte da MENU_COL.
+  MENU_COL=$((MENU_COL + SHIFT_COLS))
+  # Larghezza calcolata DOPO lo scostamento: il bordo destro resta dov'era e
+  # non esce dalla zona nera.
+  MENU_WIDTH=$((PX_R * COLS / XRES - MENU_COL))
+  MENU_HEIGHT=$((PX_B * ROWS / YRES - MENU_ROW))
+
+  ((MENU_COL < 2)) && MENU_COL=2
+  ((MENU_ROW < 2)) && MENU_ROW=2
+  ((MENU_WIDTH < 36)) && MENU_WIDTH=36
+  ((MENU_HEIGHT < 12)) && MENU_HEIGHT=12
+  ((MENU_COL + MENU_WIDTH >= COLS)) && MENU_WIDTH=$((COLS - MENU_COL - 1))
+  ((MENU_ROW + MENU_HEIGHT >= ROWS)) && MENU_HEIGHT=$((ROWS - MENU_ROW - 1))
+
+  mkdir -p /run
+  cat >"${LAYOUT_FILE}" <<EOF
+XRES=${XRES}
+YRES=${YRES}
+COLS=${COLS}
+ROWS=${ROWS}
+ZONE_X0=$((XRES * 28 / 100))
+ZONE_Y0=$((YRES * 28 / 100))
+ZONE_X1=$((XRES * 97 / 100))
+ZONE_Y1=$((YRES * 74 / 100))
+MENU_COL=${MENU_COL}
+MENU_ROW=${MENU_ROW}
+MENU_WIDTH=${MENU_WIDTH}
+MENU_HEIGHT=${MENU_HEIGHT}
+SAFE_PX_L=${PX_L}
+SAFE_PX_T=${PX_T}
+SAFE_PX_R=${PX_R}
+SAFE_PX_B=${PX_B}
+EOF
+}
+
+case "${1:-}" in
+--font)
+  if [[ -x "${TTY_FONT}" ]]; then
+    "${TTY_FONT}" tui || logger -t quelo-setup-display -- "ERRORE: quelo-tty-font tui fallito" || true
+  fi
+  sleep 0.1
+  quelo_write_layout
+  ;;
+--init)
+  # Solo geometria menu — NON toccare il font (splash o start-tui).
+  quelo_write_layout
+  ;;
+*)
+  quelo_write_layout
+  ;;
+esac

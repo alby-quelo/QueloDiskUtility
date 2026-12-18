@@ -1,0 +1,37 @@
+#!/bin/sh
+# Quelo Disk Utility — root lab: password quelo, sudo, SSH dopo live-config
+set -e
+
+echo "[quelo] Configuring root access and SSH..."
+
+echo "root:quelo" | chpasswd
+
+if getent group sudo >/dev/null 2>&1; then
+	usermod -aG sudo root 2>/dev/null || true
+fi
+
+if command -v ssh-keygen >/dev/null 2>&1; then
+	ssh-keygen -A
+fi
+
+if command -v systemctl >/dev/null 2>&1; then
+	systemctl disable ssh.socket 2>/dev/null || true
+	systemctl enable quelo-ssh-root.service || true
+	systemctl enable ssh.service || true
+fi
+
+if [ -f /etc/sudoers.d/quelo-root ]; then
+	chmod 440 /etc/sudoers.d/quelo-root
+fi
+
+if [ -f /etc/ssh/sshd_config.d/00-quelo-lab.conf ]; then
+	chmod 644 /etc/ssh/sshd_config.d/00-quelo-lab.conf
+fi
+
+chmod 755 /usr/local/sbin/quelo-ssh-root-setup 2>/dev/null || true
+
+if command -v sshd >/dev/null 2>&1; then
+	sshd -t
+fi
+
+echo "[quelo] Locale: TUI da root. SSH: parte subito (basic.target), login root / quelo."

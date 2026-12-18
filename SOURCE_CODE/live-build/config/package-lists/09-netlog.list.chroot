@@ -1,0 +1,5 @@
+# Quelo Disk Utility — nftables per rete.log
+# Serve SOLO a far popolare al kernel la tabella conntrack letta da quelo-netlog
+# (riepilogo per IP in rete.log). Nessun filtro: la regola è in /etc/nftables.conf,
+# caricata da quelo-conntrack.service, tutto visibile in git e sulla chiavetta.
+nftables

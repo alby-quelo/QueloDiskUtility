@@ -1,0 +1,44 @@
+#!/bin/sh
+# Quelo Disk Utility — display: console-setup(keymap) → splash 28x14 → wipe → TUI Bold14
+set -e
+
+echo "[quelo] Enabling display (keymap → splash 28x14 → wipe → TUI Bold14)..."
+
+chmod 755 /usr/local/bin/quelo-setup-display
+chmod 755 /usr/local/bin/quelo-show-logo
+chmod 755 /usr/local/bin/quelo-redraw-desktop
+chmod 755 /usr/local/bin/quelo-console-quiet.sh
+chmod 755 /usr/local/bin/quelo-boot-splash.sh
+chmod 755 /usr/local/bin/quelo-tty-font
+chmod 755 /usr/local/bin/quelo-tui
+chmod 755 /usr/local/sbin/quelo-du-start-tui
+chmod 644 /usr/local/lib/quelo-du/quelo-tui-common.sh
+chmod 644 /usr/local/lib/quelo-du/quelo-email-lib.sh
+chmod 644 /usr/local/lib/quelo-du/quelo-config-profile-lib.sh
+chmod 644 /usr/local/lib/quelo-du/quelo-backup-tui.sh
+chmod 644 /usr/local/lib/quelo-du/quelo-restore-tui.sh
+chmod 644 /usr/local/lib/quelo-du/quelo-clone-tui.sh
+chmod 644 /usr/local/lib/quelo-du/quelo-du-data-lib.sh
+chmod 644 /etc/quelo-du/tui.conf
+chmod 644 /etc/default/console-setup
+chmod 644 /root/.profile
+chmod 644 /etc/systemd/system/getty@tty2.service.d/autologin.conf
+if [ -f /usr/share/quelo-du/branding/logo-menu.png ]; then
+	chmod 644 /usr/share/quelo-du/branding/logo-menu.png
+fi
+rm -f /usr/local/lib/quelo-du/ansi_tty.py /usr/local/lib/quelo-du/ansi_tty.pyc /usr/local/lib/quelo-du/ansi_tty.pyo 2>/dev/null || true
+rm -rf /usr/local/lib/quelo-du/__pycache__ /usr/local/bin/__pycache__ /usr/local/sbin/__pycache__ 2>/dev/null || true
+
+if command -v systemctl >/dev/null 2>&1; then
+	systemctl enable quelo-du-boot-splash.service || true
+	systemctl enable quelo-du-fb-setup.service || true
+	systemctl disable quelo-du-tui.service 2>/dev/null || true
+	rm -f /etc/systemd/system/multi-user.target.wants/quelo-du-tui.service
+	systemctl enable quelo-du-start-tui.service || true
+	systemctl mask getty@tty1.service 2>/dev/null || true
+	systemctl disable getty@tty1.service 2>/dev/null || true
+	systemctl enable getty@tty2.service || true
+	systemctl enable NetworkManager.service || true
+fi
+
+echo "[quelo] Display: tty-font splash=28x14 tui=Bold14; console-setup non tocca tty1."

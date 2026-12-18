@@ -1,0 +1,11 @@
+#!/bin/sh
+# Quelo Disk Utility — ri-forza Europe/Rome a fine chroot (tzdata/systemd tendono a UTC).
+set -e
+
+echo "[quelo] Forcing timezone Europe/Rome (post-tzdata)..."
+echo "Europe/Rome" >/etc/timezone
+ln -sfn /usr/share/zoneinfo/Europe/Rome /etc/localtime
+if command -v timedatectl >/dev/null 2>&1; then
+	timedatectl set-timezone Europe/Rome >/dev/null 2>&1 || true
+fi
+echo "[quelo] Timezone: $(cat /etc/timezone) → $(readlink -f /etc/localtime)"

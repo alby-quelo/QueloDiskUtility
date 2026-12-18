@@ -1,0 +1,18 @@
+[Unit]
+Description=Quelo Disk Utility — rete.log (traffico per IP, dall'avvio allo spegnimento)
+# TEMPORANEO (test assistenza): si toglie insieme a usr/local/sbin/quelo-netlog
+# e alla riga in quelo-align-source.sh (quelo_align_wants).
+After=local-fs.target quelo-du-mount-data.service
+Wants=quelo-du-mount-data.service
+Before=quelo-du-flush-logs.service umount.target
+Conflicts=umount.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/quelo-netlog
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Restart=no
+
+[Install]
+WantedBy=sysinit.target

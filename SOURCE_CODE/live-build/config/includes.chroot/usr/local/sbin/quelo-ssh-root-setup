@@ -1,0 +1,26 @@
+#!/bin/bash
+# Dopo live-config: root:quelo, gruppo sudo, host key SSH.
+# live-config user-setup mette root-password-crypted=* e crea l'utente "user":
+# questo script gira DOPO e ripristina l'accesso lab.
+set -euo pipefail
+
+echo "root:quelo" | chpasswd
+
+if getent group sudo >/dev/null 2>&1; then
+  usermod -aG sudo root 2>/dev/null || true
+fi
+
+if command -v ssh-keygen >/dev/null 2>&1; then
+  ssh-keygen -A
+fi
+
+if [ -f /etc/sudoers.d/quelo-root ]; then
+  chmod 440 /etc/sudoers.d/quelo-root
+fi
+
+if command -v visudo >/dev/null 2>&1; then
+  visudo -cf /etc/sudoers.d/quelo-root >/dev/null
+fi
+
+logger -t quelo-ssh-root "root password + sudo + SSH host keys ok"
+exit 0

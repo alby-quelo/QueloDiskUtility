@@ -1,0 +1,20 @@
+#!/bin/sh
+# Quelo-DiskUtility — solo INITRAMFS: niente modulo uas.
+# Qualsiasi chiavetta trova l'ISO con usb-storage. UAS si carica dopo,
+# nella live (quelo-uas-after-boot), per i ponti USB/SATA.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case $1 in
+prereqs)
+	prereqs
+	exit 0
+	;;
+esac
+
+. /usr/share/initramfs-tools/hook-functions
+
+mkdir -p "${DESTDIR}/etc/modprobe.d"
+# mkinitramfs copia /etc/modprobe.d prima degli hook: togli il residuo cache.
+rm -f "${DESTDIR}/etc/modprobe.d/quelo-usb-storage.conf"
+printf '%s\n' 'blacklist uas' \
+	> "${DESTDIR}/etc/modprobe.d/quelo-initramfs-no-uas.conf"

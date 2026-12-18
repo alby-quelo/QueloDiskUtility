@@ -1,0 +1,35 @@
+# Quelo Disk Utility — network firmware/drivers (ethernet, wifi, mobile/connectivity)
+# Archive: main / contrib / non-free / non-free-firmware
+# DO NOT add video/GPU firmware packages here.
+# DO NOT use firmware-linux / firmware-linux-nonfree (they pull firmware-amd-graphics).
+
+firmware-linux-free
+wireless-regdb
+
+# Wi-Fi / wireless
+firmware-atheros
+firmware-ath9k-htc
+firmware-carl9170
+firmware-brcm80211
+firmware-iwlwifi
+firmware-ipw2x00
+firmware-libertas
+firmware-zd1211
+firmware-ti-connectivity
+firmware-mediatek
+firmware-realtek
+# Broadcom b43/b43legacy (contrib): Debian non distribuisce i blob.
+# Gli installer li scaricano in chroot (serve rete in BUILD) e restano nell'ISO.
+# Preseed install-unconditional: senza scheda Broadcom sul builder i blob non verrebbero estratti.
+b43-fwcutter
+firmware-b43-installer
+firmware-b43legacy-installer
+
+# Ethernet / NIC firmware
+firmware-bnx2
+firmware-bnx2x
+firmware-cavium
+firmware-myricom
+firmware-netronome
+firmware-netxen
+firmware-marvell-prestera

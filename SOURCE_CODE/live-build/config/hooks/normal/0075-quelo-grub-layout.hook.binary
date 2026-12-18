@@ -1,0 +1,68 @@
+#!/bin/sh
+# Rigenera splash GRUB e sincronizza in binary/boot/grub.
+# Funziona sia in-tree sia in build throwaway (/var/tmp): splash già preparato
+# da build.sh sui sorgenti; VERSION può stare in LB/VERSION.
+set -e
+
+LB="$(cd "$(dirname "$0")/../../.." && pwd)"
+
+# apply-ui solo se accessibile col layout sorgenti (assets a ../../assets).
+# Nella build /var/tmp lo splash è già in config/bootloaders (prepare_sources).
+if [ -x "${LB}/scripts/apply-ui-layout-grub.sh" ] && [ -f "${LB}/../assets/branding/logo-menu.png" ]; then
+	"${LB}/scripts/apply-ui-layout-grub.sh"
+fi
+
+GRUB_SRC="${LB}/config/bootloaders/grub-pc"
+GRUB_DST="boot/grub"
+
+mkdir -p "${GRUB_DST}/live-theme"
+
+if [ -f "${GRUB_SRC}/live-theme/theme.txt" ]; then
+	cp -f "${GRUB_SRC}/live-theme/theme.txt" "${GRUB_DST}/live-theme/theme.txt"
+fi
+if [ -f "${GRUB_SRC}/config.cfg" ]; then
+	cp -f "${GRUB_SRC}/config.cfg" "${GRUB_DST}/config.cfg"
+fi
+if [ -f "${GRUB_SRC}/theme.cfg" ]; then
+	cp -f "${GRUB_SRC}/theme.cfg" "${GRUB_DST}/theme.cfg"
+fi
+if [ -f "${GRUB_SRC}/splash.png" ]; then
+	cp -f "${GRUB_SRC}/splash.png" "${GRUB_DST}/splash.png"
+else
+	echo "[quelo] ERRORE: manca ${GRUB_SRC}/splash.png (prepare_sources/apply-ui non eseguito?)" >&2
+	exit 1
+fi
+
+# UEFI: il prefix è x86_64-efi/ ma live-build mette i .pf2 solo in i386-pc/ e boot/grub/.
+if [ -d "${GRUB_DST}/x86_64-efi" ]; then
+	if [ -f "${GRUB_DST}/unicode.pf2" ]; then
+		cp -f "${GRUB_DST}/unicode.pf2" "${GRUB_DST}/x86_64-efi/unicode.pf2"
+	fi
+	if [ -f "${GRUB_DST}/i386-pc/ascii.pf2" ]; then
+		cp -f "${GRUB_DST}/i386-pc/ascii.pf2" "${GRUB_DST}/x86_64-efi/ascii.pf2"
+	fi
+fi
+
+# throwaway: LB/VERSION; in-tree: ../VERSION; fallback: includes
+if [ -f "${LB}/VERSION" ]; then
+	VERSION="$(tr -d '\n\r' < "${LB}/VERSION")"
+elif [ -f "${LB}/../VERSION" ]; then
+	VERSION="$(tr -d '\n\r' < "${LB}/../VERSION")"
+elif [ -f "${LB}/config/includes.chroot/etc/quelo-du/version" ]; then
+	VERSION="$(tr -d '\n\r' < "${LB}/config/includes.chroot/etc/quelo-du/version")"
+else
+	echo "[quelo] ERRORE: VERSION non trovata" >&2
+	exit 1
+fi
+
+TITLE="Quelo Disk Utility ${VERSION}"
+for cfg in "${GRUB_DST}"/*.cfg; do
+	[ -f "${cfg}" ] || continue
+	sed -i \
+		-e "s/menuentry \"Live system ([^\"]* fail-safe mode)\"/menuentry \"${TITLE} FAILSAFE\"/" \
+		-e "s/menuentry \"Live system ([^\"]*)\"/menuentry \"${TITLE}\"/" \
+		"${cfg}"
+done
+
+echo "[quelo] GRUB in ${GRUB_DST}/ (splash + live-theme)."
+echo "[quelo] GRUB menu: ${TITLE}"

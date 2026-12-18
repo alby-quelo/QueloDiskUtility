@@ -1,0 +1,19 @@
+#!/bin/bash
+# Quelo Disk Utility — hook unico: wipe fb nero + clear tty + logo.
+# Usare solo a boot, ritorno da fullscreen/standard, force_background.
+set -euo pipefail
+
+: "${OUT:=/dev/tty1}"
+: "${SHOW_LOGO:=/usr/local/bin/quelo-show-logo}"
+: "${BG_DONE:=/run/quelo-bg-done}"
+
+# 1) Reset layer testo console (fbcon)
+printf '\033[2J\033[H\033[0m' >"${OUT}" 2>/dev/null || true
+
+# 2) Wipe framebuffer + ridisegna logo menu
+if [[ -x "${SHOW_LOGO}" ]]; then
+	QUELO_FB_WIPE=1 QUELO_LOGO=menu "${SHOW_LOGO}" 2>/dev/null || true
+fi
+
+mkdir -p /run
+touch "${BG_DONE}"

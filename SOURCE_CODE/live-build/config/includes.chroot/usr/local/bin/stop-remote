@@ -1,0 +1,53 @@
+#!/usr/bin/python3
+"""Quelo Disk Utility — stop-remote: stacca la sessione remota.
+
+Si lancia dalla shell interna della TUI (voce 8) o da una seconda sessione SSH.
+Chiede il detach al supervisore: il client dell'assistente viene staccato, la
+TASTIERA torna all'utente e la TUI RESTA DOV'E' — nessuna navigazione al menu,
+nessuna interruzione del lavoro.
+
+Se nessun client e' agganciato lo dice e non fa altro. Solo stdlib Python.
+"""
+import os
+import socket
+import sys
+
+SOCK = "/run/quelo-du/remote.sock"
+
+
+def main():
+    if not os.path.exists(SOCK):
+        print("stop-remote: socket %s assente — il supervisore e' attivo?" % SOCK)
+        return 1
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    buf = b""
+    try:
+        sock.connect(SOCK)
+        sock.settimeout(3.0)
+        sock.sendall(b"DETACH\n")
+        while b"\n" not in buf:
+            chunk = sock.recv(256)
+            if not chunk:
+                break
+            buf += chunk
+    except OSError as exc:
+        print("stop-remote: errore di comunicazione: %s" % exc)
+        return 1
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+    line = buf.split(b"\n", 1)[0].decode("utf-8", "replace").strip()
+    if line == "OK detach done":
+        print("stop-remote: remote staccato · tastiera restituita all'utente (TUI dov'e')")
+        return 0
+    if line == "OK detach none":
+        print("stop-remote: nessun client agganciato — niente da staccare")
+        return 0
+    print("stop-remote: risposta inattesa dal supervisore: %r" % line)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

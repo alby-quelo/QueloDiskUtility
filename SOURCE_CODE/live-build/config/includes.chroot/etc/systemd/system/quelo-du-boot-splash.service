@@ -1,0 +1,32 @@
+[Unit]
+Description=Quelo Disk Utility — splash centrato Loading su tty1
+DefaultDependencies=no
+# Aspetta console-setup (solo keymap; font tty1 = quelo-tty-font).
+After=local-fs.target console-setup.service
+Wants=console-setup.service
+Before=getty@tty1.service getty.target multi-user.target quelo-du-fb-setup.service quelo-du-start-tui.service
+Conflicts=shutdown.target
+IgnoreOnIsolate=yes
+
+[Service]
+Type=simple
+ExecStartPre=-/usr/local/bin/quelo-console-quiet.sh on
+# Lista di boot su tty1 PRIMA dello splash: in ExecStartPre systemd aspetta che
+# finisca, quindi quelo-du-start-tui non può fermarla a metà.
+ExecStartPre=-/usr/local/bin/quelo-boot-splash.sh --boot-log
+ExecStart=/usr/local/bin/quelo-boot-splash.sh
+# Tiene lo splash a video 4 s: la TUI (After= questa unit) parte quando
+# ExecStartPost è finito — verificato che After= aspetta anche ExecStartPost.
+# Il processo dello splash resta vivo e la barra continua ad animarsi.
+ExecStartPost=-/bin/sleep 4
+ExecStop=/bin/touch /run/quelo-boot-splash-stop
+ExecStopPost=/bin/rm -f /run/quelo-boot-splash.pid /run/quelo-boot-splash-stop
+KillMode=mixed
+TimeoutStopSec=2
+Restart=no
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=sysinit.target

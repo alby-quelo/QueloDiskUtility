@@ -1,0 +1,45 @@
+#!/bin/bash
+# Quelo Disk Utility — precheck: se manca QUELO-DATA, segnala alla TUI (nessuna creazione automatica).
+set -uo pipefail
+
+. /usr/local/lib/quelo-du/quelo-du-data-lib.sh
+
+RUN_DIR="/run/quelo-du"
+OFFER_FLAG="${RUN_DIR}/need-data-offer"
+
+quelo_du_log quelo-du-ensure-data "precheck avvio"
+
+rm -f "${OFFER_FLAG}" 2>/dev/null || true
+mkdir -p "${RUN_DIR}" 2>/dev/null || true
+
+if grep -qw 'quelo-du-data=off' /proc/cmdline 2>/dev/null \
+  || grep -qw 'quelo-du-data=skip' /proc/cmdline 2>/dev/null; then
+  quelo_du_log quelo-du-ensure-data "disabilitato da cmdline"
+  exit 0
+fi
+
+if quelo_find_data_device >/dev/null 2>&1; then
+  quelo_du_log quelo-du-ensure-data "${QUELO_DU_DATA_LABEL} già presente"
+  exit 0
+fi
+
+if ! command -v mkfs.exfat >/dev/null 2>&1 || ! command -v sfdisk >/dev/null 2>&1; then
+  quelo_du_log quelo-du-ensure-data "tool mancanti — skip offerta TUI"
+  exit 0
+fi
+
+info=$(quelo_live_usb_disk_part) || {
+  quelo_du_log quelo-du-ensure-data "medium live non trovato — skip"
+  exit 0
+}
+DISK="${info%%|*}"
+
+free_mib=$(quelo_disk_free_mib "${DISK}")
+if [[ "${free_mib}" -lt "${QUELO_DU_DATA_MIN_FREE_MIB}" ]]; then
+  quelo_du_log quelo-du-ensure-data "spazio insufficiente (${free_mib} MiB)"
+  exit 0
+fi
+
+quelo_date -Iseconds >"${OFFER_FLAG}"
+quelo_du_log quelo-du-ensure-data "manca ${QUELO_DU_DATA_LABEL} — flag need-data-offer per TUI"
+exit 0

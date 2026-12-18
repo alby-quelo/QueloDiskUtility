@@ -1,0 +1,6 @@
+# Quelo Disk Utility — BACKUP (file-level). Clone disco = voce a parte (futuro).
+# rsync anche in 32-disk-clone; qui resta dichiarato per la feature BACKUP.
+rsync
+zip
+unzip
+restic

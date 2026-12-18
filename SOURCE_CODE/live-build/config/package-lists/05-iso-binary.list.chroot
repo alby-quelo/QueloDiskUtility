@@ -1,0 +1,6 @@
+# Quelo Disk Utility — creazione ISO (live-build binary_iso usa xorriso nel chroot)
+xorriso
+isolinux
+grub-pc-bin
+grub-efi-amd64-bin
+grub-common

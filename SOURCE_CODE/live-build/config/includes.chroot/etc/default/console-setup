@@ -1,0 +1,10 @@
+# Quelo Disk Utility — console-setup: SOLO keymap/locale.
+# I font su tty1 li gestisce esclusivamente /usr/local/bin/quelo-tty-font.
+# ACTIVE_CONSOLES=tty2 → setupcon non tocca tty1 (niente cambio font a metà splash).
+
+ACTIVE_CONSOLES="tty2"
+CHARMAP="UTF-8"
+CODESET="Lat15"
+FONTFACE=""
+FONTSIZE=""
+VIDEOMODE=

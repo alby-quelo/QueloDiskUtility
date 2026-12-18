@@ -1,0 +1,10 @@
+# Quelo Disk Utility — storage diagnostics + SD/MMC + SCSI/USB disk helpers
+smartmontools
+nvme-cli
+hdparm
+sdparm
+sg3-utils
+lsscsi
+mmc-utils
+pciutils
+# usbutils already in 15-usb-network.list.chroot

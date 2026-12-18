@@ -1,0 +1,12 @@
+[Unit]
+Description=Quelo Disk Utility — Ethernet DHCP autoconnect + radio Wi-Fi/WWAN
+After=NetworkManager.service dbus.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/quelo-nm-eth-autoconnect
+
+[Install]
+WantedBy=multi-user.target

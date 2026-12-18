@@ -1,0 +1,24 @@
+[Unit]
+Description=Quelo Disk Utility — TUI su tty1 (Trixie, I/O console)
+Documentation=file:///etc/quelo-du/tui.conf
+After=quelo-du-fb-setup.service
+Before=getty@tty1.service getty.target
+Wants=quelo-du-fb-setup.service
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+ExecStartPre=-/usr/local/bin/quelo-console-quiet.sh on
+ExecStartPre=-/bin/kill -s RTMIN+20 1
+ExecStart=/usr/local/bin/quelo-session
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+TTYPath=/dev/tty1
+TTYReset=no
+TTYVHangup=no
+Restart=no
+Environment=TERM=linux
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,563 @@
+#!/usr/bin/env python3
+# Shell nel riquadro TUI. Comandi: fullscreen / standard (toggle).
+# standard = box filtrato (logo resta). fullscreen = terminale pieno (logo perso).
+import fcntl
+import os
+import pty
+import pwd
+import select
+import struct
+import subprocess
+import sys
+import termios
+import tty
+
+ROW = int(os.environ.get("QUELO_BOX_ROW", "7"))
+COL = int(os.environ.get("QUELO_BOX_COL", "6"))
+WIDTH = int(os.environ.get("QUELO_BOX_WIDTH", "60"))
+HEIGHT = int(os.environ.get("QUELO_BOX_HEIGHT", "20"))
+OUT = os.environ.get("OUT", "/dev/tty1")
+SHOW_LOGO = os.environ.get("SHOW_LOGO", "/usr/local/bin/quelo-show-logo")
+REDRAW_DESKTOP = os.environ.get("REDRAW_DESKTOP", "/usr/local/bin/quelo-redraw-desktop")
+TITLE = os.environ.get("QUELO_BOX_TITLE", "=== Quelo Disk Utility SHELL ===")
+HINT = os.environ.get("QUELO_BOX_HINT", "exit=menu  fullscreen|standard  ·  PagSu/PagGiù=storia")
+BODY_TOP = ROW + 2
+BODY_BOT = ROW + HEIGHT - 1
+BOX_LINES = max(1, HEIGHT - 3)
+HISTORY = int(os.environ.get("QUELO_BOX_HISTORY", "500"))
+# Una colonna del corpo e' riservata alla barra di posizione della storia.
+# Esce dal testo, quindi non copre niente: le righe viventi usano TEXT_W,
+# la colonna in piu' e' solo dell'indicatore.
+TEXT_W = max(1, WIDTH - 1)
+
+# Attributi delle celle del riquadro (prima mono: mc non evidenziava il
+# pannello attivo). La console ha 8 colori: fg/bg/grassetto/sottolineato/
+# reverse di pyte mappati sui codici SGR.
+_SGR_DEFAULT = "\033[0m"
+_FG_CODES = {"black": 30, "red": 31, "green": 32, "brown": 33,
+             "blue": 34, "magenta": 35, "cyan": 36, "white": 37}
+_BG_CODES = {"black": 40, "red": 41, "green": 42, "brown": 43,
+             "blue": 44, "magenta": 45, "cyan": 46, "white": 47}
+
+
+def _sgr_of(cell) -> str:
+    """SGR completo (con reset) per una cella pyte: autosufficiente."""
+    codes = ["0"]
+    if bool(getattr(cell, "bold", False)):
+        codes.append("1")
+    if bool(getattr(cell, "underscore", False)):
+        codes.append("4")
+    if bool(getattr(cell, "reverse", False)):
+        codes.append("7")
+    fg = str(getattr(cell, "fg", "default") or "default").lower()
+    bg = str(getattr(cell, "bg", "default") or "default").lower()
+    if fg.startswith("bright"):
+        codes.append("1")
+        fg = fg[len("bright"):]
+    if fg in _FG_CODES:
+        codes.append(str(_FG_CODES[fg]))
+    if bg.startswith("bright"):
+        bg = bg[len("bright"):]
+    if bg in _BG_CODES:
+        codes.append(str(_BG_CODES[bg]))
+    return "\033[" + ";".join(codes) + "m"
+
+# OSC: ESC ] 777;quelo;CMD BEL
+OSC_PREFIX = b"777;quelo;"
+
+
+def tty_size(fd: int) -> tuple[int, int]:
+    try:
+        rows, cols, _, _ = struct.unpack(
+            "HHHH", fcntl.ioctl(fd, termios.TIOCGWINSZ, b"\0" * 8)
+        )
+        if rows > 0 and cols > 0:
+            return rows, cols
+    except OSError:
+        pass
+    return 24, 80
+
+
+def set_winsize(fd: int, rows: int, cols: int) -> None:
+    winsz = struct.pack("HHHH", max(1, rows), max(1, cols), 0, 0)
+    try:
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, winsz)
+    except OSError:
+        pass
+
+
+class OscFilter:
+    """Intercetta ESC]777;quelo;CMD BEL; il resto passa (o viene gestito dal chiamante)."""
+
+    def __init__(self) -> None:
+        self._state = 0  # 0 normal, 1 esc, 2 osc
+        self._buf = bytearray()
+
+    def feed(self, data: bytes) -> tuple[bytes, list[str]]:
+        out = bytearray()
+        cmds: list[str] = []
+        for b in data:
+            if self._state == 0:
+                if b == 0x1B:
+                    self._state = 1
+                else:
+                    out.append(b)
+                continue
+            if self._state == 1:
+                if b == 0x5D:  # ]
+                    self._state = 2
+                    self._buf.clear()
+                else:
+                    # Non è OSC nostro: rimetti ESC + byte
+                    out.append(0x1B)
+                    out.append(b)
+                    self._state = 0
+                continue
+            # OSC body
+            if b == 0x07:  # BEL
+                payload = bytes(self._buf)
+                self._state = 0
+                self._buf.clear()
+                if payload.startswith(OSC_PREFIX):
+                    cmd = payload[len(OSC_PREFIX) :].decode("ascii", "ignore")
+                    if cmd in ("fullscreen", "standard"):
+                        cmds.append(cmd)
+                        continue
+                # OSC sconosciuto: ripassa come era
+                out.extend(b"\033]")
+                out.extend(payload)
+                out.append(0x07)
+                continue
+            if b == 0x1B:
+                # ESC dentro OSC → possibile ST; abbandona e riparti
+                out.extend(b"\033]")
+                out.extend(self._buf)
+                self._buf.clear()
+                self._state = 1
+                continue
+            self._buf.append(b)
+            if len(self._buf) > 64:
+                out.extend(b"\033]")
+                out.extend(self._buf)
+                self._buf.clear()
+                self._state = 0
+        return bytes(out), cmds
+
+
+# --------------------------------------------------------------------------
+# Emulatore di terminale per il riquadro.
+#
+# Prima ogni byte veniva scritto direttamente sulla console e il controllo
+# dell'a-capo e del cursore era un filtro di 40 righe: sufficiente per un
+# prompt, insufficiente per readline (che ridisegna la riga muovendo il
+# cursore) e per qualunque cosa faccia echo lungo.
+#
+# Qui invece i byte del figlio vanno in uno schermo virtuale pyte di
+# BOX_LINES x WIDTH. pyte applica i movimenti di cursore, l'a-capo, la
+# cancellazione; poi si confronta la griglia nuova con quella disegnata e si
+# scrivono sulla console SOLO le celle cambiate, dentro il corpo del
+# riquadro. Cosi' la TUI intorno non viene mai toccata.
+# --------------------------------------------------------------------------
+
+
+class BoxScreen:
+    """Schermo pyte + diff delle celle verso il corpo del riquadro."""
+
+    def __init__(self, real) -> None:
+        import pyte  # import locale: se manca, l'errore e' chiaro e vicino
+
+        self.real = real
+        # HistoryScreen invece di Screen: conserva le righe che escono dal
+        # riquadro, cosi' PagSu/PagGiù possono risalire. I colori non sono
+        # richiesti, quindi restano monocromatici.
+        # TEXT_W e non WIDTH: l'ultima colonna del corpo e' dell'indicatore,
+        # quindi pyte deve andare a capo una colonna prima.
+        self.screen = pyte.HistoryScreen(TEXT_W, BOX_LINES, history=HISTORY)
+        self.stream = pyte.ByteStream(self.screen)
+        # Griglia di quello che risulta disegnato adesso sulla console.
+        # shown tiene (carattere, SGR) per cella: il riquadro conserva gli
+        # attributi (colori, grassetto, reverse) di mc/nnn.
+        self.shown = [[(" ", _SGR_DEFAULT)] * WIDTH for _ in range(BOX_LINES)]
+        self.valid = False   # False = la console non rispecchia 'shown'
+        self.offset = 0      # 0 = fondo (vivo); >0 = righe di storia risalite
+        self.new_since_scroll = False
+        # Ultima posizione di cursore scritta sulla console: serve per riposizionarlo
+        # anche quando nessuna cella cambia (vedi flush()).
+        self._cup_pos = None
+
+    def reset(self) -> None:
+        self.screen.reset()
+        self.shown = [[(" ", _SGR_DEFAULT)] * WIDTH for _ in range(BOX_LINES)]
+        self.valid = False
+        self.offset = 0
+        self.new_since_scroll = False
+        self._cup_pos = None
+
+    # -- scrollback ----------------------------------------------------
+    def _finestra(self) -> list[str]:
+        """Righe da disegnare: la storia (dal fondo) + lo schermo vivo."""
+        hist = []
+        for r in self.screen.history.top:
+            hist.append("".join((r[c].data or " ") for c in range(TEXT_W)))
+        vivo = self._righe_vive()
+        tutte = hist + vivo
+        fondo = len(tutte) - self.offset
+        inizio = max(0, fondo - BOX_LINES)
+        return tutte[inizio:fondo]
+
+    def _righe_vive(self) -> list[str]:
+        out = []
+        for r in range(BOX_LINES):
+            riga = self.screen.buffer[r]
+            out.append("".join((riga[c].data or " ") for c in range(TEXT_W)))
+        return out
+
+    def pagina_su(self) -> None:
+        self.offset = min(self.offset + BOX_LINES, self.screen.history.top.__len__())
+
+    def pagina_giu(self) -> None:
+        self.offset = max(0, self.offset - BOX_LINES)
+
+    def in_storia(self) -> bool:
+        return self.offset > 0
+
+    def disegna_finestra(self) -> None:
+        """Ridisegna il corpo dall'immagine scorrevole (storia o vivo)."""
+        righe = self._finestra()
+        self._cup_pos = None   # riscriviamo tutto il corpo: posizione cursore ignota
+        for r in range(BOX_LINES):
+            contenuto = righe[r] if r < len(righe) else " " * TEXT_W
+            # Testo nelle prime TEXT_W colonne: l'ultima resta all'indicatore.
+            testo = contenuto[:TEXT_W].ljust(TEXT_W)
+            self._cup(BODY_TOP + r, COL)
+            self.real.write(_SGR_DEFAULT.encode("ascii") + testo.encode("utf-8", "replace"))
+            self.shown[r] = [(ch, _SGR_DEFAULT) for ch in testo] + [self.shown[r][WIDTH - 1]]
+        self._barra_posizione()
+        self.valid = True
+        if not self.in_storia():
+            self.cursor_to_here()
+
+    def _barra_posizione(self) -> None:
+        """Colonna di posizione sull'ultima colonna del corpo, fuori dal testo.
+
+        Stile DOS/Norton: la traccia e' il totale, il cursore dice dove sei.
+        A fondo (offset 0) non c'e' storia da mostrare e la colonna resta
+        vuota, cosi' l'aspetto normale del riquadro non cambia.
+        """
+        tot = len(self.screen.history.top)
+        col = COL + TEXT_W
+        # A fondo (offset 0) la colonna resta vuota: l'aspetto normale del
+        # riquadro non deve cambiare. Compare solo mentre si scorre.
+        if tot <= 0 or not self.in_storia():
+            disegno = [" "] * BOX_LINES
+        else:
+            # Quante righe di storia restano sopra quella a fondo vista.
+            fondo = tot - self.offset
+            curs = int(fondo * BOX_LINES / tot) if tot else 0
+            curs = min(max(curs, 0), BOX_LINES - 1)
+            disegno = ["\u2502"] * BOX_LINES
+            disegno[curs] = "\u2588"
+        for r in range(BOX_LINES):
+            ch = disegno[r]
+            if self.shown[r][WIDTH - 1][0] != ch:
+                self._cup(BODY_TOP + r, col)
+                self.real.write(_SGR_DEFAULT.encode("ascii") + ch.encode("utf-8"))
+                self.shown[r][WIDTH - 1] = (ch, _SGR_DEFAULT)
+
+    def _cup(self, r: int, c: int) -> None:
+        self.real.write(f"\033[{r};{c}H".encode())
+
+    def feed(self, data: bytes) -> None:
+        self.stream.feed(data)
+        self.flush()
+
+    def flush(self) -> None:
+        """Scrive sulla console solo le celle che differiscono da 'shown'."""
+        s = self.screen
+        if self.in_storia():
+            # Mentre si guarda la storia il terminale continua a lavorare
+            # sotto: non si tocca la vista, si ridisegna solo su richiesta.
+            return
+        if not self.valid:
+            # Dopo un reset o un rientro da fullscreen non sappiamo cosa c'e'
+            # a schermo: riscriviamo tutto il corpo, senza risparmiare.
+            self._cup(BODY_TOP, COL)
+            for r in range(BOX_LINES):
+                self.real.write(_SGR_DEFAULT.encode("ascii") + b" " * WIDTH)
+            self.valid = True
+            self.shown = [[(" ", _SGR_DEFAULT)] * WIDTH for _ in range(BOX_LINES)]
+        changed = False
+        for r in range(BOX_LINES):
+            riga = s.buffer[r]
+            shown_r = self.shown[r]
+            c = 0
+            # Solo le prime TEXT_W colonne: l'ultima e' dell'indicatore, che
+            # viene ridisegnato da _barra_posizione quando serve.
+            while c < TEXT_W:
+                cell = riga[c]
+                ch = cell.data or " "
+                if len(ch) > 1:
+                    ch = ch[0]
+                sgr = _sgr_of(cell)
+                if (ch, sgr) != shown_r[c]:
+                    self._cup(BODY_TOP + r, COL + c)
+                    self.real.write(sgr.encode("ascii") + ch.encode("utf-8", "replace"))
+                    shown_r[c] = (ch, sgr)
+                    changed = True
+                c += 1
+        if changed:
+            # Abbiamo scritto delle celle: il cursore della console e' finito
+            # sull'ultima scritta, quindi la posizione memorizzata non vale piu'.
+            self._cup_pos = None
+        # Il cursore va SEMPRE riallineato, non solo quando cambia una cella:
+        # la barra spaziatrice scrive uno spazio su una cella gia' vuota (nessuna
+        # differenza visibile), ma il cursore DEVE avanzare. Prima restava fermo
+        # e sembrava che lo spazio non fosse stato preso: si finiva per
+        # aggiungerne due.
+        self.cursor_to_here()
+
+    def cursor_to_here(self) -> None:
+        cr = min(max(self.screen.cursor.y, 0), BOX_LINES - 1)
+        cc = min(max(self.screen.cursor.x, 0), TEXT_W - 1)
+        if self._cup_pos == (cr, cc):
+            return
+        self._cup_pos = (cr, cc)
+        self._cup(BODY_TOP + cr, COL + cc)
+
+
+def main() -> None:
+    try:
+        import pyte  # noqa: F401
+    except ImportError:
+        sys.stderr.write(
+            "quelo-box-shell: manca python3-pyte, impossibile aprire la shell\n"
+        )
+        raise SystemExit(1)
+
+    rcfile = sys.argv[1] if len(sys.argv) > 1 else None
+    real = open(OUT, "r+b", buffering=0)
+    mode = "standard"  # standard | fullscreen
+    osc = OscFilter()
+    box = BoxScreen(real)
+    full_rows, full_cols = tty_size(real.fileno())
+
+    def cup(r: int, c: int) -> None:
+        real.write(f"\033[{r};{c}H".encode())
+
+    def clear_menu_zone() -> None:
+        spaces = b" " * WIDTH
+        for r in range(ROW, ROW + HEIGHT):
+            cup(r, COL)
+            real.write(spaces)
+
+    def draw_shell_header() -> None:
+        cup(ROW, COL)
+        title = TITLE[:WIDTH]
+        real.write(b"\033[1;94m")
+        real.write(title.encode("utf-8"))
+        real.write(b"\033[0m")
+        pad = WIDTH - len(title)
+        if pad > 0:
+            real.write(b" " * pad)
+        cup(ROW + 1, COL)
+        hint = HINT
+        real.write(b"\033[37m")
+        real.write(hint[:WIDTH].encode("utf-8"))
+        real.write(b"\033[0m")
+        pad = WIDTH - min(len(hint), WIDTH)
+        if pad > 0:
+            real.write(b" " * pad)
+
+    def redraw_desktop() -> None:
+        cmd = REDRAW_DESKTOP if os.path.isfile(REDRAW_DESKTOP) else SHOW_LOGO
+        try:
+            subprocess.run(
+                [cmd],
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+                env={**os.environ, "OUT": OUT, "QUELO_FB_WIPE": "1"},
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        try:
+            open("/run/quelo-bg-done", "a").close()
+        except OSError:
+            pass
+
+    def enter_fullscreen(pty_fd: int) -> None:
+        nonlocal mode, full_rows, full_cols
+        full_rows, full_cols = tty_size(real.fileno())
+        set_winsize(pty_fd, full_rows, full_cols)
+        # Clear testo console (il logo fb verra' ridisegnato solo con standard).
+        # A-capo riacceso: qui il terminale e' dell'utente, le righe lunghe
+        # devono andare a capo. Nel riquadro lo gestisce pyte.
+        real.write(b"\033[2J\033[H\033[0m\033[?7h")
+        real.write(
+            b"\033[1;37m[fullscreen]\033[0m  digita \033[1;32mstandard\033[0m + Invio "
+            b"per tornare al riquadro.\r\n\r\n"
+        )
+        mode = "fullscreen"
+        os.environ["COLUMNS"] = str(full_cols)
+        os.environ["LINES"] = str(full_rows)
+
+    def enter_standard(pty_fd: int) -> None:
+        nonlocal mode
+        # Nel riquadro lo scroll del terminale scriverebbe fuori dal riquadro,
+        # sopra il logo: resta spento. L'a-capo dentro il box lo fa pyte.
+        real.write(b"\033[?7l")
+        redraw_desktop()
+        clear_menu_zone()
+        draw_shell_header()
+        set_winsize(pty_fd, BOX_LINES, TEXT_W)
+        box.reset()
+        box.flush()
+        mode = "standard"
+        os.environ["COLUMNS"] = str(TEXT_W)
+        os.environ["LINES"] = str(BOX_LINES)
+        # Spinge un newline cosi' bash ridisegna il prompt nel box
+        try:
+            os.write(pty_fd, b"\n")
+        except OSError:
+            pass
+
+    def handle_cmds(cmds: list[str], pty_fd: int) -> None:
+        for cmd in cmds:
+            if cmd == "fullscreen" and mode != "fullscreen":
+                enter_fullscreen(pty_fd)
+            elif cmd == "standard" and mode != "standard":
+                enter_standard(pty_fd)
+
+    def on_pty_data(data: bytes, pty_fd: int) -> None:
+        cleaned, cmds = osc.feed(data)
+        if cmds:
+            handle_cmds(cmds, pty_fd)
+        if not cleaned:
+            return
+        if mode == "fullscreen":
+            real.write(cleaned)
+            return
+        box.feed(cleaned)
+
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.environ["COLUMNS"] = str(TEXT_W)
+        os.environ["LINES"] = str(BOX_LINES)
+        os.environ["TERM"] = "linux"
+        # Senza HOME nnn esce subito ("set HOME"): il servizio TUI non ce l'ha.
+        if not os.environ.get("HOME"):
+            try:
+                os.environ["HOME"] = pwd.getpwuid(os.getuid()).pw_dir
+            except KeyError:
+                os.environ["HOME"] = "/root"
+        set_winsize(1, BOX_LINES, TEXT_W)
+        # Niente piu' --noediting: readline e' accesa, cosi' funzionano le
+        # frecce (cronologia, spostamento), il tab e il Ctrl-R. E' pyte a
+        # tenere il ridisegno dentro il riquadro.
+        argv = ["/bin/bash", "-i"]
+        if rcfile:
+            argv = ["/bin/bash", "--rcfile", rcfile, "-i"]
+        os.execv("/bin/bash", argv)
+
+    stdin = sys.stdin.fileno()
+    old = None
+    try:
+        old = termios.tcgetattr(stdin)
+        tty.setraw(stdin)
+    except termios.error:
+        old = None
+
+    # PagSu/PagGiù (ESC[5~ / ESC[6~) fanno scorrere la storia del riquadro e
+    # NON vanno al figlio, altrimenti bash li riceverebbe come tasti propri.
+    # Tutto il resto passa intatto: frecce, tab, Ctrl-R devono arrivare a
+    # readline.
+    #
+    # Una lettura puo' spezzare la sequenza a meta' (arriva ESC[ e il "5~"
+    # dopo): si mette da parte solo se e' un prefisso POSSIBILE di quei due
+    # tasti. Qualunque altra sequenza corta (per esempio ESC[A, la freccia
+    # SU) va subito al figlio, altrimenti resterebbe in attesa per sempre.
+    tasti_spec = b""
+    PREFISSI = (b"\x1b", b"\x1b[", b"\x1b[5", b"\x1b[6")
+
+    def tasti_da_utente(data: bytes, pty_fd: int) -> None:
+        nonlocal tasti_spec
+        resto = tasti_spec + data
+        tasti_spec = b""
+        fuori = bytearray()
+        i = 0
+        while i < len(resto):
+            if resto[i:i + 4] == b"\x1b[5~":
+                box.pagina_su(); i += 4; continue
+            if resto[i:i + 4] == b"\x1b[6~":
+                box.pagina_giu(); i += 4; continue
+            coda = resto[i:]
+            if len(coda) < 4 and coda in PREFISSI:
+                tasti_spec = coda
+                break
+            fuori.append(resto[i]); i += 1
+        if box.in_storia():
+            box.disegna_finestra()
+        elif fuori:
+            # Si torna al fondo appena si digita qualcosa.
+            box.offset = 0
+        if fuori:
+            try:
+                os.write(pty_fd, bytes(fuori))
+            except OSError:
+                pass
+
+    draw_shell_header()
+    box.flush()
+    box.cursor_to_here()
+    try:
+        while True:
+            try:
+                ready, _, _ = select.select([stdin, fd], [], [])
+            except (InterruptedError, ValueError):
+                break
+            if stdin in ready:
+                try:
+                    data = os.read(stdin, 1024)
+                except OSError:
+                    break
+                if not data:
+                    break
+                if mode == "standard":
+                    tasti_da_utente(data, fd)
+                else:
+                    try:
+                        os.write(fd, data)
+                    except OSError:
+                        break
+                continue
+            if fd in ready:
+                try:
+                    data = os.read(fd, 1024)
+                except OSError:
+                    break
+                if not data:
+                    break
+                on_pty_data(data, fd)
+    finally:
+        if old is not None:
+            try:
+                termios.tcsetattr(stdin, termios.TCSADRAIN, old)
+            except termios.error:
+                pass
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        try:
+            os.waitpid(pid, 0)
+        except OSError:
+            pass
+        # Se si esce da fullscreen, ripristina logo prima di tornare al menu
+        if mode == "fullscreen":
+            redraw_desktop()
+        real.close()
+
+
+if __name__ == "__main__":
+    main()

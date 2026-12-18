@@ -1,0 +1,17 @@
+[Unit]
+Description=Quelo Disk Utility — applica al boot il profilo di rete scelto in SETTING
+DefaultDependencies=no
+# La scelta sta sulla QUELO-DATA: si parte DOPO il mount.
+# NetworkManager deve essere avviato: lo script aspetta anche che sia RUNNING.
+After=local-fs.target quelo-du-mount-data.service NetworkManager.service
+Before=getty@tty1.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/quelo-net-boot-profile
+RemainAfterExit=yes
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target
