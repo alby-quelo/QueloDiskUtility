@@ -1,5 +1,5 @@
 [Unit]
-Description=Quelo Disk Utility — monta QUELO-DATA (exFAT logs/dumps/files)
+Description=Quelo Disk Utility — monta QUELO-DATA (exFAT logs)
 DefaultDependencies=no
 # Deve girare DOPO quelo-ssh-root-setup (che rimette root:quelo a ogni avvio):
 # altrimenti l'hash salvato sulla QUELO-DATA viene applicato e poi sovrascritto.

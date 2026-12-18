@@ -506,7 +506,7 @@ Categorie (sottocartelle):
   system/  → journal, dmesg, rete, mount, var-log, menu-layout (FUNZIONI ATTUALI)
   backup/  → un log per ogni job di backup: livello di controllo usato, durate,
              voci, byte, esito (compresi ERRORE e ANNULLATO)
-  (altre cartelle: disk/, dump/, export/, ... — verranno aggiunte con nuove funzioni)
+  (altre cartelle: disk/, ... — verranno aggiunte con nuove funzioni)
 
 Ogni boot/sessione = una cartella LOG_* separata.
 Su più macchine i log restano distinti (hostname nel nome).
@@ -850,7 +850,7 @@ Dentro ogni LOG_*:
   manifest.txt     → indice bundle
   system/          → log di sistema (journal COMPLETO, dmesg, rete, ...)
   backup/          → un log per ogni job di backup (BK_*.log)
-  (futuro) disk/, dump/, ...  → altre funzioni che aggiungeremo
+  (futuro) disk/, ...  → altre funzioni che aggiungeremo
 
 journal-full.txt in system/ = journal INTERO del boot (completo).
 menu-layout.txt in system/ = geometria TUI calcolata a runtime (risoluzione,
@@ -876,10 +876,12 @@ Salvataggio finale (reboot/spegnimento): flush prima di umount + FLUSHED.txt.
 EOF
 }
 
+# Gli screenshot (Alt+S) vanno nella RADICE di QUELO-DATA, accanto a logs/:
+# niente sottocartella screens/.
 quelo_flush_pending_screens() {
   local mnt="$1"
   local src="/run/quelo-du/screens"
-  local dst="${mnt}/screens"
+  local dst="${mnt}"
   local f base
   [[ -d "${src}" ]] || return 0
   mkdir -p "${dst}" 2>/dev/null || return 0
@@ -899,8 +901,9 @@ quelo_flush_pending_screens() {
 
 quelo_write_data_layout() {
   local mnt="$1"
-  mkdir -p "${mnt}/logs" "${mnt}/dumps" "${mnt}/files" "${mnt}/export" "${mnt}/screens" \
-    "${mnt}/config" "${mnt}/config/profiles"
+  # Solo logs/ e config/ (i profili servono davvero). Niente dumps/files/
+  # export/screens: non erano usati da nulla; gli screenshot vanno in radice.
+  mkdir -p "${mnt}/logs" "${mnt}/config" "${mnt}/config/profiles"
   quelo_flush_pending_screens "${mnt}"
   quelo_write_logs_readme "${mnt}/logs"
   if [[ ! -f "${mnt}/config/LEGGIMI-CONFIG.txt" ]]; then
@@ -924,11 +927,9 @@ Quelo Disk Utility — area dati USB (exFAT)
 
 LOG:  logs/LOG_YYYYMMDD-HHMMSS_hostname/  (una cartella per sessione/macchina)
 
-dumps/   → immagini/dump disco
-files/   → file generici
-export/  → export da sessione live
-screens/ → screenshot TUI (Alt+S)  screen+TIMESTAMP.png
-           (se scattati prima dei dati: prima in RAM, poi copiati qui)
+screen+TIMESTAMP.png → screenshot TUI (Alt+S), direttamente qui nella radice
+                       accanto a logs/ (se scattati prima dei dati: prima in
+                       RAM, poi copiati qui)
 config/  → configurazioni TUI (email, rete, …) in chiaro
 
 Vedi logs/DOVE-SONO-I-LOG.txt

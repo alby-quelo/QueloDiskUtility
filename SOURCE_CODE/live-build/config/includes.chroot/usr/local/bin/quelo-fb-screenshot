@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Cattura /dev/fb0 → PNG su QUELO-DATA/screens/screen+TIMESTAMP.png."""
+"""Cattura /dev/fb0 → PNG in QUELO-DATA/ (radice) come screen+TIMESTAMP.png.
+Con --temp scrive in RAM (/run/quelo-du/screens): serve alle istantanee
+temporanee del client remoto, che poi cancellano il PNG."""
 from __future__ import annotations
 
 import ctypes
@@ -164,21 +166,22 @@ def ensure_data_mounted() -> str | None:
     return None
 
 
-def resolve_out_dir() -> tuple[str, bool]:
-    """(directory, on_persistent_data). Se QUELO-DATA manca, oppure e' montata
-    ma in sola lettura (errore di I/O, reset del bus USB), si scrive in RAM:
-    meglio uno screenshot in memoria che nessuno screenshot. Il flush verso
-    screens/ lo fa quelo_flush_pending_screens al prossimo montaggio buono."""
+def resolve_out_dir(temp: bool = False) -> tuple[str, bool]:
+    """(directory, on_persistent_data). Gli screenshot vanno nella RADICE di
+    QUELO-DATA (accanto a logs/). Se QUELO-DATA manca, oppure e' montata ma in
+    sola lettura (errore di I/O, reset del bus USB), si scrive in RAM: meglio
+    uno screenshot in memoria che nessuno screenshot. Il flush verso la radice
+    di QUELO-DATA lo fa quelo_flush_pending_screens al prossimo montaggio buono.
+    Con temp=True si scrive SEMPRE in RAM (istantanee di servizio del client
+    remoto, che il PNG lo cancellano subito)."""
+    if temp:
+        os.makedirs(PENDING_DIR, exist_ok=True)
+        return PENDING_DIR, False
     mnt = ensure_data_mounted()
-    if mnt:
-        out = os.path.join(mnt, "screens")
-        try:
-            os.makedirs(out, exist_ok=True)
-        except OSError:
-            out = ""
+    if mnt and os.path.isdir(mnt):
         # access(W_OK) risponde no anche a root se il mount e' in sola lettura
-        if out and os.access(out, os.W_OK):
-            return out, True
+        if os.access(mnt, os.W_OK):
+            return mnt, True
     os.makedirs(PENDING_DIR, exist_ok=True)
     return PENDING_DIR, False
 
@@ -201,7 +204,7 @@ def main() -> int:
         print(f"bpp non supportato: {bpp_bytes * 8}", file=sys.stderr)
         return 1
     try:
-        out_dir, on_data = resolve_out_dir()
+        out_dir, on_data = resolve_out_dir("--temp" in sys.argv[1:])
         os.makedirs(out_dir, exist_ok=True)
     except OSError as exc:
         print(f"directory output: {exc}", file=sys.stderr)

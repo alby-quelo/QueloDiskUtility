@@ -213,11 +213,12 @@ def take_snapshot(cols, rows):
 
     fbgrab non si usa piu': quello di Debian e' un wrapper che pretende
     netpbm/ImageMagick per produrre il PNG, e nell'ISO non ci sono (bug 0.178).
-    quelo-fb-screenshot legge /dev/fb0 e stampa il percorso del PNG creato.
+    quelo-fb-screenshot --temp legge /dev/fb0 e stampa il percorso del PNG
+    creato (in RAM: la radice di QUELO-DATA non va sporcata).
     """
     png = ""
     try:
-        res = subprocess.run(["/usr/local/bin/quelo-fb-screenshot"],
+        res = subprocess.run(["/usr/local/bin/quelo-fb-screenshot", "--temp"],
                              stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL, check=False)
         righe = res.stdout.decode("utf-8", "replace").strip().splitlines()
@@ -254,7 +255,8 @@ def take_snapshot(cols, rows):
         log("istantanea: errore %s" % exc)
         return False
     finally:
-        # I PNG sono solo di servizio: la cartella screens/ non va sporcata.
+        # I PNG sono solo di servizio: stanno in RAM, la radice di QUELO-DATA
+        # non va sporcata.
         if png:
             try:
                 os.unlink(png)
@@ -465,7 +467,7 @@ def kitty_photo(cols, rows):
     """Foto vera dello schermo della macchina, SOPRA al testo (id 2): si toglie al tasto dopo."""
     png = ""
     try:
-        res = subprocess.run(["/usr/local/bin/quelo-fb-screenshot"],
+        res = subprocess.run(["/usr/local/bin/quelo-fb-screenshot", "--temp"],
                              stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL, check=False)
         righe = res.stdout.decode("utf-8", "replace").strip().splitlines()

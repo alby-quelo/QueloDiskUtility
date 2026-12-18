@@ -1160,7 +1160,7 @@ quelo_submenu_frame() {
 
 # Tasto singolo da stdin (tty1). -d '' tiene il newline: read senza -d lo
 # scarta, k resta vuoto e Invio non conferma mai (ESC sì).
-# Alt+S → screenshot framebuffer su QUELO-DATA/screens/ (trasparente a tutti i menu).
+# Alt+S → screenshot framebuffer in QUELO-DATA/ (radice) o in RAM (trasparente a tutti i menu).
 quelo_screenshot_try() {
   local out rc msg row legend
   quelo_load_layout
