@@ -248,6 +248,131 @@ def paint(img, xres, yres, bpp_bytes, stride, packer):
             fb.write(row)
 
 
+def fb_write_all(data: bytes) -> None:
+    """Scrive tutto il framebuffer in una volta (o in pochi blocchi grandi)."""
+    with open(FB_PATH, "r+b", buffering=0) as fb:
+        fb.seek(0)
+        mv = memoryview(data)
+        while mv:
+            n = fb.write(mv)
+            if not n:
+                raise OSError("scrittura framebuffer incompleta")
+            mv = mv[n:]
+
+
+def logo_cache_path(logo_path: str, xres: int, yres: int, bpp_bytes: int, stride: int) -> str:
+    """File di cache in /run (tmpfs) legato a geometria e logo (dimensione+mtime)."""
+    try:
+        st = os.stat(logo_path)
+    except OSError:
+        return ""
+    return "/run/quelo-logo-%dx%d-%d-%d-%d-%d.raw" % (
+        xres, yres, bpp_bytes, stride, st.st_size, int(st.st_mtime)
+    )
+
+
+def stretch_rows(packed: bytes, xres: int, yres: int, bpp_bytes: int, stride: int) -> bytes:
+    """Aggiunge il padding di riga quando lo stride del fb supera la larghezza (es. 1366->5504)."""
+    row = xres * bpp_bytes
+    if stride == row:
+        return packed
+    out = bytearray(stride * yres)
+    for y in range(yres):
+        out[y * stride:y * stride + row] = packed[y * row:(y + 1) * row]
+    return bytes(out)
+
+
+def encode_canvas(rgb: bytes, xres: int, yres: int, bpp_bytes: int, stride: int, red, green, blue):
+    """RGB (Pillow, 3 byte/pixel) -> byte del framebuffer. None = formato non gestito."""
+    n = xres * yres
+    row = xres * bpp_bytes
+    if len(rgb) != n * 3 or stride < row:
+        return None
+    layout = None
+    fields = None
+    if red is not None and green is not None and blue is not None \
+            and red.length and green.length and blue.length:
+        fields = (
+            red.offset, red.length, green.offset, green.length, blue.offset, blue.length
+        )
+    if bpp_bytes == 4:
+        if fields is None or fields == (16, 8, 8, 8, 0, 8):
+            layout = "bgrx"      # little-endian: B,G,R,X (anche fallback storico)
+        elif fields == (0, 8, 8, 8, 16, 8):
+            layout = "rgbx"
+        else:
+            return None
+        buf = bytearray(n * 4)
+        r = rgb[0::3]
+        g = rgb[1::3]
+        b = rgb[2::3]
+        if layout == "bgrx":
+            buf[0::4] = b
+            buf[1::4] = g
+            buf[2::4] = r
+        else:
+            buf[0::4] = r
+            buf[1::4] = g
+            buf[2::4] = b
+        return stretch_rows(bytes(buf), xres, yres, bpp_bytes, stride)
+    if bpp_bytes == 3:
+        if fields is None or fields == (16, 8, 8, 8, 0, 8):
+            layout = "bgr"
+        elif fields == (0, 8, 8, 8, 16, 8):
+            layout = "rgb"
+        else:
+            return None
+        buf = bytearray(n * 3)
+        r = rgb[0::3]
+        g = rgb[1::3]
+        b = rgb[2::3]
+        if layout == "bgr":
+            buf[0::3] = b
+            buf[1::3] = g
+            buf[2::3] = r
+        else:
+            buf[0::3] = r
+            buf[1::3] = g
+            buf[2::3] = b
+        return stretch_rows(bytes(buf), xres, yres, bpp_bytes, stride)
+    return None
+
+
+def paint_fast(img, xres: int, yres: int, bpp_bytes: int, stride: int, red, green, blue, cache_path: str = "") -> bool:
+    """Sfondo nero + logo composto con Pillow e scritto in un colpo solo.
+
+    True = disegnato (anche da cache); False = formato non gestito -> paint() vecchio.
+    """
+    if cache_path and os.path.exists(cache_path):
+        try:
+            with open(cache_path, "rb") as cf:
+                cached = cf.read()
+            if len(cached) == stride * yres:
+                fb_write_all(cached)
+                return True
+        except OSError:
+            pass
+    from PIL import Image
+    x_pos = max(0, (xres - img.width) // 2 - 24)
+    y_pos = (yres - img.height) // 2
+    canvas = Image.new("RGB", (xres, yres), (0, 0, 0))
+    mask = img.getchannel("A").point(lambda v: 255 if v >= 64 else 0)
+    canvas.paste(img.convert("RGB"), (x_pos, y_pos), mask)
+    data = encode_canvas(canvas.tobytes(), xres, yres, bpp_bytes, stride, red, green, blue)
+    if data is None:
+        return False
+    fb_write_all(data)
+    if cache_path:
+        try:
+            tmp = cache_path + ".tmp"
+            with open(tmp, "wb") as cf:
+                cf.write(data)
+            os.replace(tmp, cache_path)
+        except OSError:
+            pass
+    return True
+
+
 def resolve_logo_path() -> str:
     explicit = os.environ.get("QUELO_LOGO_PATH", "").strip()
     if explicit:
@@ -283,11 +408,6 @@ def main() -> int:
             return 1
     if not os.path.exists(logo_path):
         return 0
-    if wipe:
-        try:
-            fb_clear_black(xres, yres, stride)
-        except OSError:
-            pass
     if bpp_bytes not in (2, 3, 4):
         return 1
     try:
@@ -301,6 +421,21 @@ def main() -> int:
 
         def pack_primary(r, g, b):
             return pack_pixel(r, g, b, bpp_bytes, red, green, blue)
+
+        # Via veloce (solo con wipe: sfondo nero, il caso di tutti i chiamanti):
+        # tela nera + logo composto con Pillow, byte del framebuffer costruiti con
+        # slice (niente ciclo per pixel) e UNA scrittura -> lo sfondo appare in un
+        # colpo solo. Cache in /run per i ridisegni successivi.
+        # Se il formato del framebuffer non e' gestito si torna al vecchio paint.
+        if wipe:
+            cache = logo_cache_path(logo_path, xres, yres, bpp_bytes, stride)
+            if paint_fast(img, xres, yres, bpp_bytes, stride, red, green, blue, cache):
+                mark_bg_done()
+                return 0
+            try:
+                fb_clear_black(xres, yres, stride)
+            except OSError:
+                pass
 
         try:
             paint(img, xres, yres, bpp_bytes, stride, pack_primary)
