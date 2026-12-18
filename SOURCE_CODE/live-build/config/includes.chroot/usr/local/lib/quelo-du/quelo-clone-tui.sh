@@ -123,86 +123,101 @@ quelo_cl_tr_words() {
 }
 
 # ---------------------------------------------------------------------------
-# INPUT IN LINEA (stesso metodo del BACKUP: niente sottopagina).
-# Cursore sulla riga del campo, terminale in cooked durante la digitazione,
-# Invio conferma, riga vuota = annulla (resta il valore precedente).
-# $1=name|mail  $2=indice del campo (per sapere su che riga sta).
+# CAMPI DI TESTO IN LINEA (stesso metodo di QUELO-CONNECTION: niente editor
+# separato). Si scrive direttamente sul campo evidenziato; Su/Giu' cambiano
+# campo e il valore resta; Backspace cancella l'ultimo carattere.
+# $1=name|mail (quale campo) · primo argomento di kind: mode:indice del campo.
 # ---------------------------------------------------------------------------
-quelo_cl_read_inline() {
-  local what="${1:-}" idx="${2:-0}" seed="${3:-}"
-  local label row col input san key allowed
-  case "${what}" in
-    name) label="${T_CL_F_NAME:-Nome immagine:  }"
-          allowed='^[A-Za-z0-9._-]$' ;;
-    mail) label="${T_CL_F_MAIL:-Invia avvisi a:  }"
-          allowed='^[A-Za-z0-9._@+-]$' ;;
-    *) return 0 ;;
+quelo_cl_text_kind() {
+  case "${1:-}:${2:-}" in
+    di:3) printf '%s' name ;;
+    di:6|disk2disk:4|id:4) printf '%s' mail ;;
   esac
-  row="${QUELO_CL_FIELD_ROW[idx]:-0}"
-  if ! [[ "${row}" =~ ^[0-9]+$ ]] || (( row <= 0 )); then
-    row="$(quelo_status_row 2>/dev/null || true)"
-    [[ "${row}" =~ ^[0-9]+$ ]] || row=$((MENU_ROW + 2))
+}
+
+quelo_cl_text_label() {
+  case "${1:-}" in
+    name) printf '%s' "${T_CL_F_NAME:-Nome immagine:  }" ;;
+    mail) printf '%s' "${T_CL_F_MAIL:-Invia avvisi a:  }" ;;
+  esac
+}
+
+quelo_cl_text_placeholder() {
+  case "${1:-}" in
+    name) printf '%s' "${T_CL_PH_TYPE:-[digita]}" ;;
+    mail) printf '%s' "${T_CL_PH_NONE:-[nessuno]}" ;;
+  esac
+}
+
+quelo_cl_text_get() {
+  case "${1:-}" in
+    name) printf '%s' "${QUELO_CL_NAME}" ;;
+    mail) printf '%s' "${QUELO_CL_MAIL_TO}" ;;
+  esac
+}
+
+quelo_cl_text_regex() {
+  case "${1:-}" in
+    name) printf '%s' '^[A-Za-z0-9._-]$' ;;
+    mail) printf '%s' '^[A-Za-z0-9._@+-]$' ;;
+  esac
+}
+
+quelo_cl_text_max() {
+  # Spazio utile sulla riga del campo (prefisso " > [N]  " + etichetta): il
+  # valore non supera la larghezza della TUI, cosi' resta tutto visibile.
+  local what="${1:-}" idx="${2:-0}" p lbl width
+  p=" > [${idx}]  "
+  lbl="$(quelo_cl_text_label "${what}")"
+  width="$(quelo_menu_line_width)"
+  [[ "${width}" =~ ^[0-9]+$ ]] || width=60
+  printf '%s' "$(( width - ${#p} - ${#lbl} ))"
+}
+
+quelo_cl_text_append() {
+  local what="${1:-}" ch="${2:-}" idx="${3:-0}" cur max
+  cur="$(quelo_cl_text_get "${what}")"
+  max="$(quelo_cl_text_max "${what}" "${idx}")"
+  (( max < 1 )) && max=1
+  (( ${#cur} < max )) || return 0
+  case "${what}" in
+    name) QUELO_CL_NAME+="${ch}" ;;
+    mail) QUELO_CL_MAIL_TO+="${ch}" ;;
+  esac
+}
+
+quelo_cl_text_backspace() {
+  case "${1:-}" in
+    name) QUELO_CL_NAME="${QUELO_CL_NAME%?}" ;;
+    mail) QUELO_CL_MAIL_TO="${QUELO_CL_MAIL_TO%?}" ;;
+  esac
+}
+
+# Testo da mostrare per il campo: da evidenziato il valore (anche vuoto: il
+# cursore sta in coda all'etichetta); non evidenziato il segnaposto se vuoto.
+quelo_cl_text_display() {
+  local what="${1:-}" sel="${2:-0}" idx="${3:-0}" lbl val
+  lbl="$(quelo_cl_text_label "${what}")"
+  val="$(quelo_cl_text_get "${what}")"
+  if [[ "${sel}" == "${idx}" ]] || [[ -n "${val}" ]]; then
+    printf '%s%s' "${lbl}" "${val}"
+  else
+    printf '%s%s' "${lbl}" "$(quelo_cl_text_placeholder "${what}")"
   fi
-  quelo_put_line_raw "${row}" "${C_MENU_SEL}" "${label}"
-  quelo_put_legend "${T_CL_LEG_INLINE:-Invio conferma  ·  vuoto=annulla}"
-  quelo_busy_stop
-  col=$((MENU_COL + ${#label}))
+}
+
+# Cursore in coda al valore del campo di testo evidenziato (riga/colonna TUI).
+quelo_cl_text_cursor() {
+  local mode="${1:-}" sel="${2:-0}" what row p lbl val col
+  what="$(quelo_cl_text_kind "${mode}" "${sel}")"
+  [[ -n "${what}" ]] || return 0
+  row="${QUELO_CL_FIELD_ROW[${sel}]:-0}"
+  [[ "${row}" =~ ^[0-9]+$ ]] && (( row > 0 )) || return 0
+  p=" > [${sel}]  "
+  lbl="$(quelo_cl_text_label "${what}")"
+  val="$(quelo_cl_text_get "${what}")"
+  col=$((MENU_COL + ${#p} + ${#lbl} + ${#val}))
   quelo_cup "${row}" "${col}"
-  quelo_puts "${C_TEXT}"
-  # Primo carattere gia' digitato: si scrive subito, senza
-  # il primo Invio. Solo i caratteri ammessi dal campo.
-  input=""
-  if [[ -n "${seed}" && "${seed}" =~ ${allowed} ]]; then
-    input="${seed}"
-    quelo_puts "${input}"
-  fi
-  # Footer fermo mentre si digita: e' lui che sposta il cursore.
-  quelo_footer_stop
-  # Lettura a carattere singolo (raw): il backspace funziona anche su fbcon,
-  # dove in cooked la line discipline riceve il codice sbagliato.
-  quelo_tty_raw
-  while true; do
-    IFS= read -r -n1 -s key || break
-    [[ -z "${key}" ]] && break
-    case "${key}" in
-      $'\033')
-        # ESC: annulla, il valore precedente resta.
-        quelo_footer_start
-        quelo_puts "${C_RESET}"
-        quelo_nav_busy
-        return 0
-        ;;
-      $'\177'|$'\b')
-        if [[ -n "${input}" ]]; then
-          input="${input%?}"
-          quelo_cup "${row}" "$((col + ${#input}))"
-          quelo_puts ' '
-          quelo_cup "${row}" "$((col + ${#input}))"
-        fi
-        ;;
-      $'\n'|$'\r')
-        break
-        ;;
-      *)
-        if [[ "${#key}" -eq 1 && "${key}" =~ ${allowed} ]]; then
-          input+="${key}"
-          quelo_cup "${row}" "$((col + ${#input} - 1))"
-          quelo_puts "${key}"
-        fi
-        ;;
-    esac
-  done
-  quelo_footer_start
-  quelo_puts "${C_RESET}"
-  quelo_nav_busy
-  # Riga vuota = annulla (resta il valore precedente).
-  [[ -n "${input}" ]] || return 0
-  san="${input}"
-  case "${what}" in
-    name) QUELO_CL_NAME="${san}" ;;
-    mail) QUELO_CL_MAIL_TO="${san}" ;;
-  esac
-  return 0
 }
 
 # ---------------------------------------------------------------------------
@@ -1189,9 +1204,7 @@ quelo_cl_activate() {
           if [[ "${QUELO_CL_CHECK}" == "1" ]]; then QUELO_CL_CHECK="0"; else QUELO_CL_CHECK="1"; fi
           rc=0
           ;;
-        4)
-          quelo_cl_read_inline mail "${sel}"; rc=$?
-          ;;
+        4) rc=0 ;;   # Invia avvisi a: si scrive in linea nel form
         5) rc=99 ;;   # AVVIA
       esac
       ;;
@@ -1208,9 +1221,7 @@ quelo_cl_activate() {
           fi
           ;;
         2) quelo_cl_pick_folder "dest"; rc=$? ;;
-        3)
-          quelo_cl_read_inline name "${sel}"; rc=$?
-          ;;
+        3) rc=0 ;;   # Nome immagine: si scrive in linea nel form
         4)
           if [[ "${QUELO_CL_COMPR}" == "1" ]]; then QUELO_CL_COMPR="2"
           elif [[ "${QUELO_CL_COMPR}" == "2" ]]; then QUELO_CL_COMPR="3"
@@ -1223,9 +1234,7 @@ quelo_cl_activate() {
           # Sinistra/Destra, e le due opzioni restano sempre in vista sul campo.
           rc=0
           ;;
-        6)
-          quelo_cl_read_inline mail "${sel}"; rc=$?
-          ;;
+        6) rc=0 ;;   # Invia avvisi a: si scrive in linea nel form
         7) rc=99 ;;   # AVVIA
       esac
       ;;
@@ -1237,9 +1246,7 @@ quelo_cl_activate() {
           rc=0
           ;;
         3) quelo_cl_pick_disk "${T_CL_T_DST:-DESTINAZIONE (scrivi su)}" "${live}" dst; rc=$? ;;
-        4)
-          quelo_cl_read_inline mail "${sel}"; rc=$?
-          ;;
+        4) rc=0 ;;   # Invia avvisi a: si scrive in linea nel form
         5) rc=99 ;;   # AVVIA
       esac
       ;;
@@ -1940,14 +1947,21 @@ quelo_cl_render_field() {
   fi
 }
 
-# Ridisegna UNA riga di campo (freccia su/giù: solo la riga che perde e quella
-# che prende l'evidenziazione, senza rifare tutta la pagina).
-# $1=sel corrente $2=campo da ridisegnare.
+# Ridisegna UNA riga di campo (freccia su/giù e scrittura in linea: solo la
+# riga coinvolta, senza rifare tutta la pagina). Per i campi di testo il testo
+# si ricalcola dal valore corrente (quelo_cl_text_display).
+# $1=mode $2=sel corrente $3=campo da ridisegnare.
 quelo_cl_repaint_field() {
-  local sel="$1" idx="$2" row text
+  local mode="$1" sel="$2" idx="$3" row text what
   row="${QUELO_CL_FIELD_ROW[idx]:-}"
-  text="${QUELO_CL_FIELD_TEXT[idx]:-}"
-  [[ -n "${row}" && -n "${text}" ]] || return 1
+  [[ -n "${row}" ]] || return 1
+  what="$(quelo_cl_text_kind "${mode}" "${idx}")"
+  if [[ -n "${what}" ]]; then
+    text="$(quelo_cl_text_display "${what}" "${sel}" "${idx}")"
+  else
+    text="${QUELO_CL_FIELD_TEXT[idx]:-}"
+  fi
+  [[ -n "${text}" ]] || return 1
   quelo_cl_render_field "${row}" "${sel}" "${idx}" "${text}"
 }
 
@@ -2012,7 +2026,7 @@ quelo_cl_draw_form() {
       else chk_lbl="${T_CL_V_NO:-No}"; fi
       quelo_cl_field_row "${r}" "${sel}" 3 "${T_CL_F_CHECK:-Controlla :  }${chk_lbl}"; r="${QUELO_CL_NEXT_ROW}"
       r=$((r + 1))                      # riga vuota dopo Controlla (estetica)
-      quelo_cl_field_row "${r}" "${sel}" 4 "${T_CL_F_MAIL:-Invia avvisi a:  }${QUELO_CL_MAIL_TO:-${T_CL_PH_NONE:-[nessuno]}}"; r="${QUELO_CL_NEXT_ROW}"
+      quelo_cl_field_row "${r}" "${sel}" 4 "$(quelo_cl_text_display mail "${sel}" 4)"; r="${QUELO_CL_NEXT_ROW}"
       r=$((r + 1))                      # riga vuota (estetica)
       quelo_cl_field_row "${r}" "${sel}" 5 "${T_CL_ACT_CLONE:-AVVIA clone}"; r="${QUELO_CL_NEXT_ROW}"
       r=$((r + 1))                      # riga vuota (estetica)
@@ -2065,7 +2079,7 @@ quelo_cl_draw_form() {
         r=$((r + 1))
       fi
       r=$((r + 1))                      # riga vuota (estetica)
-      quelo_cl_field_row "${r}" "${sel}" 3 "${T_CL_F_NAME:-Nome immagine:  }${QUELO_CL_NAME:-${T_CL_PH_TYPE:-[digita]}}"; r="${QUELO_CL_NEXT_ROW}"
+      quelo_cl_field_row "${r}" "${sel}" 3 "$(quelo_cl_text_display name "${sel}" 3)"; r="${QUELO_CL_NEXT_ROW}"
       r=$((r + 1))                      # riga vuota (estetica)
       if [[ "${QUELO_CL_COMPR}" == "1" ]]; then comp_lbl="${T_CL_COMPR_ZSTD:-zstd (compressa)}"
       elif [[ "${QUELO_CL_COMPR}" == "2" ]]; then comp_lbl="${T_CL_COMPR_GZIP:-gzip (macchine datate)}"
@@ -2154,7 +2168,7 @@ quelo_cl_draw_form() {
         fi
       fi
       r=$((r + 1))                      # riga vuota (estetica)
-      quelo_cl_field_row "${r}" "${sel}" 6 "${T_CL_F_MAIL:-Invia avvisi a:  }${QUELO_CL_MAIL_TO:-${T_CL_PH_NONE:-[nessuno]}}"; r="${QUELO_CL_NEXT_ROW}"
+      quelo_cl_field_row "${r}" "${sel}" 6 "$(quelo_cl_text_display mail "${sel}" 6)"; r="${QUELO_CL_NEXT_ROW}"
       r=$((r + 1))                      # riga vuota (estetica)
       quelo_cl_field_row "${r}" "${sel}" 7 "${T_CL_ACT_SAVE:-AVVIA salvataggio}"; r="${QUELO_CL_NEXT_ROW}"
       ;;
@@ -2179,7 +2193,7 @@ quelo_cl_draw_form() {
         r=$((r + 1))
       fi
       r=$((r + 1))                      # riga vuota (estetica)
-      quelo_cl_field_row "${r}" "${sel}" 4 "${T_CL_F_MAIL:-Invia avvisi a:  }${QUELO_CL_MAIL_TO:-${T_CL_PH_NONE:-[nessuno]}}"; r="${QUELO_CL_NEXT_ROW}"
+      quelo_cl_field_row "${r}" "${sel}" 4 "$(quelo_cl_text_display mail "${sel}" 4)"; r="${QUELO_CL_NEXT_ROW}"
       r=$((r + 1))
       quelo_cl_field_row "${r}" "${sel}" 5 "${T_CL_ACT_RESTORE:-AVVIA ripristino}"; r="${QUELO_CL_NEXT_ROW}"
       ;;
@@ -2191,7 +2205,7 @@ quelo_cl_draw_form() {
 # Form: ciclo editor della pagina singola. Ritorna 3=menu · 2=intro · 1=indietro.
 # ---------------------------------------------------------------------------
 quelo_cl_form() {
-  local mode="$1" nfields sel key r rc title prev need_draw=1 tdraw poll_rc hdest campo_testo
+  local mode="$1" nfields sel key r rc title prev need_draw=1 tdraw poll_rc hdest tkind re
   case "${mode}" in
     disk2disk) nfields=5 ;;
     di) nfields=7 ;;
@@ -2218,6 +2232,7 @@ quelo_cl_form() {
       quelo_status_set_after_content "${r}"
       quelo_put_legend "${T_NAV_FORM:-↑↓ naviga  ·  ←→ cambia  ·  [ESC] Indietro  ·  [M] Menu principale}"
       quelo_busy_stop
+      quelo_cl_text_cursor "${mode}" "${sel}"
       need_draw=0
       quelo_cl_tlog "draw mode=${mode} sel=${sel} $(quelo_cl_ms "${tdraw}")ms"
     fi
@@ -2233,22 +2248,39 @@ quelo_cl_form() {
       quelo_cl_refresh_est "${mode}"
       need_draw=1
     fi
-    # Campi di testo: la prima lettera/cifra apre l'editor ed e' il primo
-    # carattere, senza il primo Invio. Vale per il Nome
-    # immagine (di, campo 3) e per «Invia avvisi a» in tutte le modalita'
-    # (di: campo 6 · disco->disco e immagine->disco: campo 4).
-    # Su/Giu'/Sinistra/Destra/Invio/ESC restano comandi normali.
-    campo_testo=""
-    if [[ "${#key}" -eq 1 ]]; then
-      case "${mode}:${sel}" in
-        di:3) campo_testo="name" ;;
-        di:6|disk2disk:4|id:4) campo_testo="mail" ;;
+    # Campi di testo (Nome immagine e «Invia avvisi a»): scrittura diretta sul
+    # campo evidenziato, come in QUELO-CONNECTION. Backspace cancella l'ultimo
+    # carattere, Invio passa al campo successivo, Su/Giù cambiano campo e il
+    # valore resta (e' gia' nella variabile). Gli altri tasti seguono il
+    # percorso normale (frecce, ESC, ...).
+    tkind="$(quelo_cl_text_kind "${mode}" "${sel}")"
+    if [[ -n "${tkind}" ]]; then
+      case "${key}" in
+        $'\177'|$'\b')
+          quelo_cl_text_backspace "${tkind}"
+          quelo_cl_repaint_field "${mode}" "${sel}" "${sel}"
+          quelo_cl_text_cursor "${mode}" "${sel}"
+          continue
+          ;;
+        enter)
+          prev="${sel}"
+          sel=$((sel + 1))
+          (( sel > nfields )) && sel=1
+          quelo_cl_repaint_field "${mode}" "${sel}" "${prev}"
+          quelo_cl_repaint_field "${mode}" "${sel}" "${sel}"
+          quelo_cl_text_cursor "${mode}" "${sel}"
+          continue
+          ;;
+        *)
+          re="$(quelo_cl_text_regex "${tkind}")"
+          if [[ "${#key}" -eq 1 && "${key}" =~ ${re} ]]; then
+            quelo_cl_text_append "${tkind}" "${key}" "${sel}"
+            quelo_cl_repaint_field "${mode}" "${sel}" "${sel}"
+            quelo_cl_text_cursor "${mode}" "${sel}"
+            continue
+          fi
+          ;;
       esac
-    fi
-    if [[ -n "${campo_testo}" ]]; then
-      quelo_cl_read_inline "${campo_testo}" "${sel}" "${key}"
-      need_draw=1
-      continue
     fi
     case "${key}" in
       up)
@@ -2256,8 +2288,9 @@ quelo_cl_form() {
         sel=$((sel - 1))
         ((sel < 1)) && sel=${nfields}
         if [[ "${sel}" != "${prev}" ]]; then
-          quelo_cl_repaint_field "${sel}" "${prev}"
-          quelo_cl_repaint_field "${sel}" "${sel}"
+          quelo_cl_repaint_field "${mode}" "${sel}" "${prev}"
+          quelo_cl_repaint_field "${mode}" "${sel}" "${sel}"
+          quelo_cl_text_cursor "${mode}" "${sel}"
         fi
         ;;
       down)
@@ -2265,8 +2298,9 @@ quelo_cl_form() {
         sel=$((sel + 1))
         ((sel > nfields)) && sel=1
         if [[ "${sel}" != "${prev}" ]]; then
-          quelo_cl_repaint_field "${sel}" "${prev}"
-          quelo_cl_repaint_field "${sel}" "${sel}"
+          quelo_cl_repaint_field "${mode}" "${sel}" "${prev}"
+          quelo_cl_repaint_field "${mode}" "${sel}" "${sel}"
+          quelo_cl_text_cursor "${mode}" "${sel}"
         fi
         ;;
       left|right)
