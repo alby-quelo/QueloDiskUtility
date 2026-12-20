@@ -13,7 +13,7 @@ Client desktop per l'assistenza remota a **Quelo Disk Utility**: si collega via 
 
 Quelo Remote Client è l'interfaccia grafica (Python + Tkinter) con cui l'assistente si collega a una macchina **Quelo Disk Utility** raggiungibile via **SSH** e prende in mano la TUI tramite il comando `remote` presente sulla distro. Sulla macchina Quelo Disk Utility restano attivi `remote`, `stop-remote` e il supervisore della sessione.
 
-La connessione ha **gli stessi limiti di una connessione SSH**: funziona in LAN oppure da rete esterna **solo se il sistema è raggiungibile** (IP pubblico, port forwarding, VPN o rete instradata; porte/firewall aperti). Non aggira NAT o firewall. Per i sistemi **non raggiungibili direttamente** si usa **Quelo Connection DU**. Usare il client solo su sistemi propri o autorizzati e su reti fidate.
+La connessione ha **gli stessi limiti di una connessione SSH**: funziona in LAN oppure da rete esterna **solo se il sistema è raggiungibile** (IP pubblico, port forwarding, VPN o rete instradata; porte/firewall aperti). Non aggira NAT o firewall. Per i sistemi **non raggiungibili direttamente** si usa **[Quelo Connection DU](https://alby-quelo.github.io/QueloDiskUtility/quelo-connection-du.html)**. Usare il client solo su sistemi propri o autorizzati e su reti fidate.
 
 ### Requisiti minimi (PC dell'assistente)
 
@@ -107,7 +107,7 @@ Progetto originale Quelo Disk Utility: **CC BY-NC 4.0** — © Alberto Frosio (A
 
 Quelo Remote Client is the desktop GUI (Python + Tkinter) used by the assistant to connect via **SSH** to a reachable **Quelo Disk Utility** machine and take over the TUI through the `remote` command available on the distro. On the Quelo Disk Utility machine, `remote`, `stop-remote` and the session supervisor remain active.
 
-The connection has **the same limits as an SSH connection**: it works on a LAN, or from an external network **only if the system is reachable** (public IP, port forwarding, VPN or routed network; firewall/ports open). It does not bypass NAT or firewalls. For systems **not directly reachable**, use **Quelo Connection DU**. Use the client only on systems you own or are authorized to access, on trusted networks.
+The connection has **the same limits as an SSH connection**: it works on a LAN, or from an external network **only if the system is reachable** (public IP, port forwarding, VPN or routed network; firewall/ports open). It does not bypass NAT or firewalls. For systems **not directly reachable**, use **[Quelo Connection DU](https://alby-quelo.github.io/QueloDiskUtility/quelo-connection-du.html)**. Use the client only on systems you own or are authorized to access, on trusted networks.
 
 ### Minimum requirements (assistant PC)
 

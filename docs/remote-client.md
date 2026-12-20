@@ -17,7 +17,7 @@ title: Remote client
 
 ### Collegamento SSH e raggiungibilità
 
-Quelo Disk Utility può essere raggiunta via **SSH** (sulla distro sono presenti il server SSH e il comando `remote`): funziona in LAN oppure da **reti esterne solo se il sistema è raggiungibile** (IP pubblico, port forwarding, VPN o rete instradata; porte/firewall aperti). La connessione ha **gli stessi limiti di una connessione SSH** e non aggira NAT o firewall. Per i sistemi **non raggiungibili direttamente** si usa **Quelo Connection DU**.
+Quelo Disk Utility può essere raggiunta via **SSH** (sulla distro sono presenti il server SSH e il comando `remote`): funziona in LAN oppure da **reti esterne solo se il sistema è raggiungibile** (IP pubblico, port forwarding, VPN o rete instradata; porte/firewall aperti). La connessione ha **gli stessi limiti di una connessione SSH** e non aggira NAT o firewall. Per i sistemi **non raggiungibili direttamente** si usa **[Quelo Connection DU](https://alby-quelo.github.io/QueloDiskUtility/quelo-connection-du.html)**.
 
 ### Requisiti e installazione
 
@@ -44,7 +44,7 @@ La GUI è **testata su Debian GNU/Linux trixie**; per le altre distribuzioni/sis
 
 ### SSH connection and reachability
 
-Quelo Disk Utility can be reached over **SSH** (the distro includes the SSH server and the `remote` command): it works on a LAN, or from **external networks only if the system is reachable** (public IP, port forwarding, VPN or routed network; firewall/ports open). The connection has **the same limits as an SSH connection** and does not bypass NAT or firewalls. For systems **not directly reachable**, use **Quelo Connection DU**.
+Quelo Disk Utility can be reached over **SSH** (the distro includes the SSH server and the `remote` command): it works on a LAN, or from **external networks only if the system is reachable** (public IP, port forwarding, VPN or routed network; firewall/ports open). The connection has **the same limits as an SSH connection** and does not bypass NAT or firewalls. For systems **not directly reachable**, use **[Quelo Connection DU](https://alby-quelo.github.io/QueloDiskUtility/quelo-connection-du.html)**.
 
 ### Requirements and installation
 
