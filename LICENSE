@@ -17,6 +17,11 @@ files in the repository:
 Debian packages are distributed under their own licenses (see
 /usr/share/doc/<package>/copyright on the live system).
 
+If any attribution or citation is missing, or a license is
+incorrectly reported by mistake, please report it by opening an
+Issue: https://github.com/alby-quelo/QueloDiskUtility/issues
+It will be corrected or added.
+
 =======================================================================
 Full license text — Creative Commons Attribution-NonCommercial 4.0 International
 =======================================================================
