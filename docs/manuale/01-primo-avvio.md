@@ -29,7 +29,7 @@ Sostituire `/dev/sdX` con il dispositivo della chiavetta (`lsblk` per verificare
 
 ### Avvio
 
-Inserire la chiavetta e avviare il PC. GRUB eseguirà con timeout di 3 secondi; scegliere **Quelo Disk Utility 1.0-rc1** (oppure **FAILSAFE** in caso di problemi di avvio).
+Inserire la chiavetta e avviare il PC. GRUB eseguirà con timeout di 3 secondi; scegliere **FAILSAFE** in caso di problemi di avvio.
 
 <figure class="q-shot">
   <a href="../images/1-scelta_lingua_avvio.png"><img src="../images/1-scelta_lingua_avvio.png" alt="Scelta lingua all'avvio" loading="lazy"></a>
@@ -79,7 +79,7 @@ Replace `/dev/sdX` with your USB device (check with `lsblk`). Alternatively, **[
 
 ### Boot
 
-Insert the stick and boot the PC. GRUB will run with a 3-second timeout; choose **Quelo Disk Utility 1.0-rc1** (or **FAILSAFE** if you have boot problems).
+Insert the stick and boot the PC. GRUB will run with a 3-second timeout; choose **FAILSAFE** if you have boot problems.
 
 <figure class="q-shot">
   <a href="../images/1-scelta_lingua_avvio.png"><img src="../images/1-scelta_lingua_avvio.png" alt="Language selection at boot" loading="lazy"></a>
