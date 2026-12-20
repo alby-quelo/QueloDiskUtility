@@ -1,6 +1,29 @@
 QUELO DISK UTILITY 1.0-rc1
 Utility per dischi e rete da console: partizionamento, clonazione,
-backup e ripristino, diagnostica. Live da chiavetta USB, senza desktop.
+backup e ripristino. Live da chiavetta USB, senza desktop.
+
+==============================================================
+REQUISITI MINIMI
+==============================================================
+
+  Un computer che si accenda (PC x86-64, avvio UEFI o BIOS
+  legacy) e 1 GB di RAM.
+  Chiavetta USB (ISO ~776 MB; almeno 2 GB consigliati).
+
+==============================================================
+DISCLAIMER
+==============================================================
+
+  Uso a proprio rischio e pericolo. Quelo Disk Utility e' fornito
+  cosi' com'e', senza garanzie di alcun tipo, esplicite o
+  implicite. Le operazioni su dischi, partizioni, backup e
+  ripristino possono causare perdita irreversibile di dati:
+  l'utente e' l'unico responsabile delle proprie azioni. Il
+  progetto ha scopo didattico-sperimentale, senza impegno di
+  supporto o disponibilita'. Autori e contributori non rispondono
+  di danni diretti, indiretti o consequenziali derivanti dall'uso
+  o dall'impossibilita' di usare il software. Fare sempre backup
+  dei dati importanti prima di ogni operazione.
 
 ==============================================================
 CREDITI
@@ -27,7 +50,7 @@ fatresize-quelo - ridimensionamento filesystem FAT (GPLv3)
 Quelo Connect (nossh-agent) - assistenza remota in uscita
   Alberto Frosio - licenza d'uso libera non commerciale
 
-Strumenti dischi, filesystem, backup, diagnostica (pacchetti Debian):
+Strumenti dischi, filesystem, backup (pacchetti Debian):
   parted, gdisk, fdisk, testdisk, e2fsprogs, ntfs-3g, dosfstools,
   exfatprogs, btrfs-progs, xfsprogs, lvm2, mdadm, cryptsetup,
   dislocker, chntpw, rsync, restic, partclone, partimage, gddrescue,
@@ -87,3 +110,12 @@ QUELO DISK UTILITY - PROGETTO ORIGINALE
     Non consentito: uso commerciale senza autorizzazione.
 
   Copyright progetto Quelo Disk Utility - Alberto Frosio (Alby)
+
+==============================================================
+SEGNALAZIONE ERRORI IN CREDITI E LICENZE
+==============================================================
+
+  Se per errore manca una citazione o una licenza e' riportata
+  in modo errato, segnalalo aprendo una Issue:
+  https://github.com/alby-quelo/QueloDiskUtility/issues
+  si provvedera' a correggere o integrare.
