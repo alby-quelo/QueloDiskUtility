@@ -4,6 +4,8 @@ Questo progetto comprende il software originale **Quelo Disk Utility** e softwar
 Le licenze del software di terze parti sono quelle dei rispettivi autori/upstream; i testi delle licenze
 incluse nel repository sono indicati qui sotto.
 
+> **Segnalazione di errori in crediti e licenze:** se per errore manca una citazione o una licenza è riportata in modo errato, segnalalo aprendo una [Issue](https://github.com/alby-quelo/QueloDiskUtility/issues): si provvederà a correggere o integrare.
+
 ## Progetto originale — Quelo Disk Utility
 
 - **Autore / Copyright:** Alberto Frosio (Alby)
@@ -29,7 +31,7 @@ Formato: NOME — uso in Quelo Disk Utility
 - **Quelo Connect (nossh-agent)** — assistenza remota in uscita — Alberto Frosio — licenza d'uso libera
   non commerciale — testo: `SOURCE_CODE/live-build/config/includes.chroot/usr/local/bin/nossh-agent.LICENSE`
 
-**Strumenti dischi, filesystem, backup, diagnostica (pacchetti Debian):** parted, gdisk, fdisk, testdisk,
+**Strumenti dischi, filesystem, backup (pacchetti Debian):** parted, gdisk, fdisk, testdisk,
 e2fsprogs, ntfs-3g, dosfstools, exfatprogs, btrfs-progs, xfsprogs, lvm2, mdadm, cryptsetup, dislocker,
 chntpw, rsync, restic, partclone, partimage, gddrescue, nwipe, zerofree, smartmontools, nvme-cli, hdparm, ...
 
@@ -68,12 +70,13 @@ licenses belong to their respective authors/upstream; license texts included in 
   restore), documentation and branding. Copyright Alberto Frosio (Alby). Licensed under Creative Commons
   Attribution-NonCommercial 4.0 International (CC BY-NC 4.0) — see [LICENSE](LICENSE).
 - **Acknowledgement:** CORRADO GUZZANTI, creator of the "Quelo" character that inspired the name and logo.
+- **Reporting errors in credits and licenses:** if a citation is missing or a license is incorrectly reported by mistake, please report it by opening an [Issue](https://github.com/alby-quelo/QueloDiskUtility/issues): it will be corrected or added.
 - **Third-party software (beyond the Debian core):**
   - Debian GNU/Linux (trixie) — base operating system, kernel, systemd, live-boot/live-config — <https://www.debian.org/>
   - exfat-resize 2.0.1 — exFAT filesystem growth (MIT) — Richard Huveneers — <https://github.com/huven/exfat-resize>
   - fatresize-quelo — FAT filesystem resize (GPLv3), patched fork of fatresize 1.0.4 by Anton D. Kachalov — <https://github.com/ya-mouse/fatresize>
   - Quelo Connect (nossh-agent) — outbound remote assistance — Alberto Frosio — free non-commercial use license
-  - Disk, filesystem, backup and diagnostics tools (Debian packages): parted, gdisk, fdisk, testdisk, e2fsprogs,
+  - Disk, filesystem and backup tools (Debian packages): parted, gdisk, fdisk, testdisk, e2fsprogs,
     ntfs-3g, dosfstools, exfatprogs, btrfs-progs, xfsprogs, lvm2, mdadm, cryptsetup, dislocker, chntpw, rsync,
     restic, partclone, partimage, gddrescue, nwipe, zerofree, smartmontools, nvme-cli, hdparm, ...
   - Network and connectivity: NetworkManager, ModemManager, wpa_supplicant, usb_modeswitch, ppp, nftables, msmtp, OpenSSH.
