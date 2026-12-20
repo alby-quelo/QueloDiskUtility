@@ -10,46 +10,52 @@
 <body>
   <a class="q-skip" href="#contenuto">Vai al contenuto / Skip to content</a>
 
-  <header class="q-hero">
-    <a class="q-hero-link" href="{{ '/' | relative_url }}" aria-label="Quelo Disk Utility — home">
-      <img class="q-hero-img" src="{{ '/images/logo-hero.jpg' | relative_url }}" alt="Quelo Disk Utility — Quelo" width="1024" height="640">
-    </a>
-  </header>
+  <div class="q-shell">
+    <aside class="q-logo">
+      <a class="q-logo-link" href="{{ '/' | relative_url }}" aria-label="Quelo Disk Utility — home">
+        <img src="{{ '/images/left_quelo.png' | relative_url }}" alt="Quelo Disk Utility — Quelo" width="255" height="813">
+      </a>
+    </aside>
 
-  <nav class="q-nav" aria-label="Menu principale / Main menu">
-    <div class="q-nav-inner">
-      <span class="q-nav-title">MAIN MENU</span>
-      <a href="#italiano"><span class="q-key">[1]</span> Italiano</a>
-      <a href="#english"><span class="q-key">[2]</span> English</a>
-      <a href="#screenshots"><span class="q-key">[3]</span> Screenshot</a>
-      <span class="q-nav-sep">----</span>
-      <a href="https://github.com/alby-quelo/QueloDiskUtility/releases"><span class="q-key">[4]</span> Releases</a>
-      <a href="https://github.com/alby-quelo/QueloDiskUtility"><span class="q-key">[5]</span> GitHub</a>
-      <a href="https://github.com/alby-quelo/QueloDiskUtility/blob/main/CREDITS.md"><span class="q-key">[6]</span> Crediti</a>
-      <a href="https://github.com/alby-quelo/QueloDiskUtility/blob/main/LICENSE"><span class="q-key">[7]</span> Licenza</a>
-    </div>
-  </nav>
+    <header class="q-motto">
+      <img src="{{ '/images/top_motto.png' | relative_url }}" alt="In questo momento c'è una grande crisi, c'è grossa crisi. La risposta è dentro di te, ma è sbagliata." width="765" height="151">
+    </header>
 
-  <main class="q-main" id="contenuto">
-    <div class="q-window">
-      <div class="q-window-title">
-        <span>MAIN MENU</span>
-        <span class="q-window-sub">Quelo Disk Utility <span class="q-version">1.0-rc1</span> · live Debian GNU/Linux</span>
+    <nav class="q-nav" aria-label="Menu principale / Main menu">
+      <div class="q-nav-inner">
+        <span class="q-nav-title">MAIN MENU</span>
+        <a href="#italiano"><span class="q-key">[1]</span> Italiano</a>
+        <a href="#english"><span class="q-key">[2]</span> English</a>
+        <a href="#screenshots"><span class="q-key">[3]</span> Screenshot</a>
+        <span class="q-nav-sep">----</span>
+        <a href="https://github.com/alby-quelo/QueloDiskUtility/releases"><span class="q-key">[4]</span> Releases</a>
+        <a href="https://github.com/alby-quelo/QueloDiskUtility"><span class="q-key">[5]</span> GitHub</a>
+        <a href="https://github.com/alby-quelo/QueloDiskUtility/blob/main/CREDITS.md"><span class="q-key">[6]</span> Crediti</a>
+        <a href="https://github.com/alby-quelo/QueloDiskUtility/blob/main/LICENSE"><span class="q-key">[7]</span> Licenza</a>
       </div>
-      <div class="q-content">
-        {{ content }}
-      </div>
-      <div class="q-statusbar">
-        <span><span class="q-green">●</span> Quelo Disk Utility</span>
-        <span>Debian trixie · x86-64 · live USB</span>
-        <span>CC BY-NC 4.0</span>
-      </div>
-    </div>
-  </main>
+    </nav>
 
-  <footer class="q-footer">
-    <span>Quelo Disk Utility — <a href="https://github.com/alby-quelo/QueloDiskUtility">github.com/alby-quelo/QueloDiskUtility</a></span>
-    <span>Quelo Disk Utility 1.0-rc1 <span class="q-cursor">_</span></span>
-  </footer>
+    <main class="q-main" id="contenuto">
+      <div class="q-window">
+        <div class="q-window-title">
+          <span>MAIN MENU</span>
+          <span class="q-window-sub">Quelo Disk Utility <span class="q-version">1.0-rc1</span> · live Debian GNU/Linux</span>
+        </div>
+        <div class="q-content">
+          {{ content }}
+        </div>
+        <div class="q-statusbar">
+          <span><span class="q-green">●</span> Quelo Disk Utility</span>
+          <span>Debian trixie · x86-64 · live USB</span>
+          <span>CC BY-NC 4.0</span>
+        </div>
+      </div>
+    </main>
+
+    <footer class="q-footer">
+      <span>Quelo Disk Utility — <a href="https://github.com/alby-quelo/QueloDiskUtility">github.com/alby-quelo/QueloDiskUtility</a></span>
+      <span>Quelo Disk Utility 1.0-rc1 <span class="q-cursor">_</span></span>
+    </footer>
+  </div>
 </body>
 </html>
