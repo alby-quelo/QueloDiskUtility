@@ -27,6 +27,12 @@ Quelo Disk Utility è una distribuzione **live** basata su **Debian GNU/Linux (t
 - **1 GB di RAM**.
 - Una chiavetta USB (la ISO è di circa 776 MB; consigliata almeno 2 GB).
 
+### Download diretti
+
+- [quelodiskutility-1.0-rc1.iso](https://github.com/alby-quelo/QueloDiskUtility/releases/download/v1.0-rc1/quelodiskutility-1.0-rc1.iso) — ISO (776.329.216 byte)
+- [quelodiskutility-1.0-rc1.iso.md5](https://github.com/alby-quelo/QueloDiskUtility/releases/download/v1.0-rc1/quelodiskutility-1.0-rc1.iso.md5)
+- [quelodiskutility-1.0-rc1.iso.sha256](https://github.com/alby-quelo/QueloDiskUtility/releases/download/v1.0-rc1/quelodiskutility-1.0-rc1.iso.sha256)
+
 ### Disclaimer
 
 > **Uso a proprio rischio e pericolo — nessuna garanzia — scopo didattico-sperimentale.** Quelo Disk Utility è fornito **così com'è**, senza garanzie di alcun tipo, esplicite o implicite. L'uso è a proprio rischio e pericolo: le operazioni su dischi, partizioni, backup e ripristino possono causare **perdita irreversibile di dati** e l'utente è l'unico responsabile delle proprie azioni. Il progetto ha scopo didattico-sperimentale, senza alcun impegno di supporto o disponibilità. Autori e contributori non rispondono di danni diretti, indiretti o consequenziali derivanti dall'uso o dall'impossibilità di usare il software. Fare sempre backup dei dati importanti prima di ogni operazione.
@@ -88,6 +94,12 @@ Quelo Disk Utility is a **live** distribution based on **Debian GNU/Linux (trixi
 - A computer that turns on (an **x86-64** PC, **UEFI** or **legacy BIOS** boot).
 - **1 GB of RAM**.
 - A USB stick (the ISO is about 776 MB; 2 GB or more recommended).
+
+### Direct downloads
+
+- [quelodiskutility-1.0-rc1.iso](https://github.com/alby-quelo/QueloDiskUtility/releases/download/v1.0-rc1/quelodiskutility-1.0-rc1.iso) — ISO (776,329,216 bytes)
+- [quelodiskutility-1.0-rc1.iso.md5](https://github.com/alby-quelo/QueloDiskUtility/releases/download/v1.0-rc1/quelodiskutility-1.0-rc1.iso.md5)
+- [quelodiskutility-1.0-rc1.iso.sha256](https://github.com/alby-quelo/QueloDiskUtility/releases/download/v1.0-rc1/quelodiskutility-1.0-rc1.iso.sha256)
 
 ### Disclaimer
 
