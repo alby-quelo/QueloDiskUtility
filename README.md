@@ -2,7 +2,7 @@
 
 **Utility per dischi e rete da console: partizionamento, clonazione, backup e ripristino. Live da chiavetta USB, senza desktop.**
 
-[Italiano](#italiano) · [English](#english) · [Manuale utente](https://alby-quelo.github.io/QueloDiskUtility/manuale/) · [Remote client](https://alby-quelo.github.io/QueloDiskUtility/remote-client.html) · [Screenshot](docs/images/) · [Navigazione TUI](docs/tui-navigation.md) · [Crediti](CREDITS.md) · [Licenza](LICENSE)
+[Italiano](#italiano) · [English](#english) · [Manuale utente](https://alby-quelo.github.io/QueloDiskUtility/manuale/) · [Remote client](https://alby-quelo.github.io/QueloDiskUtility/remote-client.html) · [Quelo Connection DU](https://alby-quelo.github.io/QueloDiskUtility/quelo-connection-du.html) · [Screenshot](docs/images/) · [Navigazione TUI](docs/tui-navigation.md) · [Crediti](CREDITS.md) · [Licenza](LICENSE)
 
 <a id="italiano"></a>
 ## Italiano
@@ -25,7 +25,7 @@ Quelo Disk Utility è una distribuzione **live** basata su **Debian GNU/Linux (t
 - **Help / lista comandi** e **About** (`H` → `A`) — guida ai tasti, crediti e licenze.
 - **QUELO-DATA** — area dati sulla chiavetta live per log e configurazione (`logs/`, `config/`); la TUI propone di crearla al primo avvio.
 - **Firmware hardware** — tutti i firmware possibili per l'hardware (Wi-Fi, rete ethernet, storage/HBA, connettività, microcode CPU): [elenco completo](https://alby-quelo.github.io/QueloDiskUtility/firmware.html).
-- **Assistenza remota (SSH)** — collegamento via SSH se il sistema è raggiungibile (anche da reti esterne con IP pubblico, port forwarding o VPN); client desktop per l'assistente in [remote-client/](remote-client/README.md); per i sistemi non raggiungibili direttamente si usa **Quelo Connection DU**.
+- **Assistenza remota (SSH)** — collegamento via SSH se il sistema è raggiungibile (anche da reti esterne con IP pubblico, port forwarding o VPN); client desktop per l'assistente in [remote-client/](remote-client/README.md); per i sistemi non raggiungibili direttamente si usa **[Quelo Connection DU](https://alby-quelo.github.io/QueloDiskUtility/quelo-connection-du.html)** (ponte in uscita con TUI nel browser).
 
 ### Requisiti minimi
 
@@ -150,7 +150,7 @@ Quelo Disk Utility is a **live** distribution based on **Debian GNU/Linux (trixi
 - **Help / command list** and **About** (`H` → `A`) — key guide, credits and licenses.
 - **QUELO-DATA** — data area on the live USB stick for logs and configuration (`logs/`, `config/`); the TUI offers to create it on first boot.
 - **Hardware firmware** — all available firmware for the hardware (Wi-Fi, ethernet, storage/HBA, connectivity, CPU microcode): [full list](https://alby-quelo.github.io/QueloDiskUtility/firmware.html).
-- **Remote access (SSH)** — SSH connection when the system is reachable (also from external networks with public IP, port forwarding or VPN); desktop client for the assistant in [remote-client/](remote-client/README.md); for systems not directly reachable, **Quelo Connection DU** is used.
+- **Remote access (SSH)** — SSH connection when the system is reachable (also from external networks with public IP, port forwarding or VPN); desktop client for the assistant in [remote-client/](remote-client/README.md); for systems not directly reachable, **[Quelo Connection DU](https://alby-quelo.github.io/QueloDiskUtility/quelo-connection-du.html)** is used (outbound bridge with TUI in the browser).
 
 ### Minimum requirements
 
