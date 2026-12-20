@@ -183,12 +183,28 @@ a:hover, a:focus {
   letter-spacing: 0.13em;
   text-transform: uppercase;
 }
+.q-window-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+}
 .q-window-title .q-window-home {
   color: inherit;
   border: 0;
   border-bottom: 1px dotted var(--q-line);
 }
 .q-window-title .q-window-home:hover, .q-window-title .q-window-home:focus {
+  color: var(--q-green);
+  background: transparent;
+  border-bottom-color: var(--q-yellow);
+}
+.q-window-title .q-window-remote {
+  color: var(--q-blue);
+  border: 0;
+  border-bottom: 1px dotted var(--q-line);
+}
+.q-window-title .q-window-remote:hover, .q-window-title .q-window-remote:focus {
   color: var(--q-green);
   background: transparent;
   border-bottom-color: var(--q-yellow);
