@@ -1,6 +1,6 @@
 # Quelo Disk Utility
 
-**Utility per dischi e rete da console: partizionamento, clonazione, backup e ripristino, diagnostica. Live da chiavetta USB, senza desktop.**
+**Utility per dischi e rete da console: partizionamento, clonazione, backup e ripristino. Live da chiavetta USB, senza desktop.**
 
 [Italiano](#italiano) · [English](#english) · [Screenshot](docs/images/) · [Navigazione TUI](docs/tui-navigation.md) · [Crediti](CREDITS.md) · [Licenza](LICENSE)
 
@@ -9,7 +9,7 @@
 
 ### Che cos'è
 
-Quelo Disk Utility è una distribuzione **live** basata su **Debian GNU/Linux (trixie)**, avviabile da chiavetta USB su PC x86-64 (UEFI o BIOS). Offre un'interfaccia a schermo intero (TUI) in italiano e inglese per lavorare su dischi, partizioni, backup, clonazioni e diagnostica senza desktop e senza installare nulla sul disco fisso.
+Quelo Disk Utility è una distribuzione **live** basata su **Debian GNU/Linux (trixie)**, avviabile da chiavetta USB su PC x86-64 (UEFI o BIOS). Offre un'interfaccia a schermo intero (TUI) in italiano e inglese per lavorare su dischi, partizioni, backup e clonazioni senza desktop e senza installare nulla sul disco fisso.
 
 ### Funzioni
 
@@ -23,11 +23,12 @@ Quelo Disk Utility è una distribuzione **live** basata su **Debian GNU/Linux (t
 - **Vai alla shell** — console di sistema.
 - **Setting / Carica Setting** — lingua, tastiera, fuso orario e profili salvati.
 - **Help / lista comandi** e **About** (`H` → `A`) — guida ai tasti, crediti e licenze.
-- **QUELO-DATA** — area dati sulla chiavetta live per log diagnostici e configurazione (`logs/`, `config/`); la TUI propone di crearla al primo avvio.
+- **QUELO-DATA** — area dati sulla chiavetta live per log e configurazione (`logs/`, `config/`); la TUI propone di crearla al primo avvio.
 
-### Requisiti
+### Requisiti minimi
 
-- PC **x86-64** con avvio **UEFI** o **BIOS legacy**.
+- Un computer che si accenda (PC **x86-64** con avvio **UEFI** o **BIOS legacy**).
+- **1 GB di RAM**.
 - Chiavetta USB (la ISO è di circa 776 MB; consigliata almeno 2 GB).
 - Per l'area **QUELO-DATA**: spazio libero residuo sulla chiavetta.
 - Nessuna installazione: il sistema gira interamente in live.
@@ -107,13 +108,14 @@ Indicare versione (`Help` → `About` oppure `SOURCE_CODE/VERSION`), passi per r
 
 ### Disclaimer
 
-Le operazioni su dischi e partizioni possono **distruggere dati**. Usare con attenzione, fare sempre backup dei dati importanti e verificare i dischi di destinazione prima di confermare. Il software è fornito **così com'è**, senza garanzie; vedere [LICENSE](LICENSE).
+> **Uso a proprio rischio e pericolo — nessuna garanzia — scopo didattico-sperimentale.** Quelo Disk Utility è fornito **così com'è**, senza garanzie di alcun tipo, esplicite o implicite. L'uso è a proprio rischio e pericolo: le operazioni su dischi, partizioni, backup e ripristino possono causare **perdita irreversibile di dati** e l'utente è l'unico responsabile delle proprie azioni. Il progetto ha scopo didattico-sperimentale, senza alcun impegno di supporto o disponibilità. Autori e contributori non rispondono di danni diretti, indiretti o consequenziali derivanti dall'uso o dall'impossibilità di usare il software. Fare sempre backup dei dati importanti prima di ogni operazione. Vedere [LICENSE](LICENSE).
 
 ### Licenza e crediti
 
 - **Quelo Disk Utility** (menu, script, motori, documentazione, branding): **Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)** — © Alberto Frosio (Alby). Testo completo in [LICENSE](LICENSE).
 - **Software di terze parti** (Debian, exfat-resize, fatresize-quelo, Quelo Connect/nossh-agent, firmware, ecc.): ciascuno con la propria licenza; elenco e attribuzioni in [CREDITS.md](CREDITS.md).
 - Uso commerciale non consentito senza autorizzazione.
+- **Segnalazione di errori in crediti e licenze:** se per errore manca una citazione o una licenza è riportata in modo errato, segnalalo aprendo una [Issue](https://github.com/alby-quelo/QueloDiskUtility/issues): si provvederà a correggere o integrare.
 
 ### Screenshot
 
@@ -130,7 +132,7 @@ Altri screenshot in [docs/images/](docs/images/).
 
 ### What it is
 
-Quelo Disk Utility is a **live** distribution based on **Debian GNU/Linux (trixie)**, bootable from a USB stick on x86-64 PCs (UEFI or BIOS). It provides a full-screen text interface (TUI) in Italian and English to work with disks, partitions, backups, cloning and diagnostics, with no desktop and no installation on the internal disk.
+Quelo Disk Utility is a **live** distribution based on **Debian GNU/Linux (trixie)**, bootable from a USB stick on x86-64 PCs (UEFI or BIOS). It provides a full-screen text interface (TUI) in Italian and English to work with disks, partitions, backups and cloning, with no desktop and no installation on the internal disk.
 
 ### Features
 
@@ -144,11 +146,12 @@ Quelo Disk Utility is a **live** distribution based on **Debian GNU/Linux (trixi
 - **Go to shell** — system console.
 - **Settings / Load settings** — language, keyboard, timezone and saved profiles.
 - **Help / command list** and **About** (`H` → `A`) — key guide, credits and licenses.
-- **QUELO-DATA** — data area on the live USB stick for diagnostic logs and configuration (`logs/`, `config/`); the TUI offers to create it on first boot.
+- **QUELO-DATA** — data area on the live USB stick for logs and configuration (`logs/`, `config/`); the TUI offers to create it on first boot.
 
-### Requirements
+### Minimum requirements
 
-- **x86-64** PC with **UEFI** or **legacy BIOS** boot.
+- A computer that turns on (an **x86-64** PC with **UEFI** or **legacy BIOS** boot).
+- **1 GB of RAM**.
 - USB stick (ISO is about 776 MB; 2 GB or more recommended).
 - For the **QUELO-DATA** area: free space left on the stick.
 - No installation: the system runs entirely live.
@@ -228,13 +231,14 @@ Include the version (`Help` → `About` or `SOURCE_CODE/VERSION`), steps to repr
 
 ### Disclaimer
 
-Disk and partition operations can **destroy data**. Use carefully, always back up important data and check the target disks before confirming. The software is provided **as is**, without warranty; see [LICENSE](LICENSE).
+> **Use at your own risk — no warranty — educational and experimental purpose.** Quelo Disk Utility is provided **as is**, without warranties of any kind, express or implied. Use is at your own risk: disk, partition, backup and restore operations can cause **irreversible data loss** and the user is solely responsible for their actions. The project is educational and experimental, with no support or availability commitment. Authors and contributors are not liable for direct, indirect or consequential damages arising from the use of or inability to use the software. Always back up important data before any operation. See [LICENSE](LICENSE).
 
 ### License and credits
 
 - **Quelo Disk Utility** (menus, scripts, engines, documentation, branding): **Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)** — © Alberto Frosio (Alby). Full text in [LICENSE](LICENSE).
 - **Third-party software** (Debian, exfat-resize, fatresize-quelo, Quelo Connect/nossh-agent, firmware, etc.): each under its own license; see [CREDITS.md](CREDITS.md).
 - Commercial use is not allowed without authorization.
+- **Reporting errors in credits and licenses:** if a citation is missing or a license is incorrectly reported by mistake, please report it by opening an [Issue](https://github.com/alby-quelo/QueloDiskUtility/issues): it will be corrected or added.
 
 ### Screenshots
 
