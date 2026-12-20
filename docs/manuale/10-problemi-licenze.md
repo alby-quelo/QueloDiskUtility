@@ -18,7 +18,7 @@ L'area **QUELO-DATA** sulla chiavetta live contiene `logs/` e `config/`. Se al p
 
 - **Avvio lento con un secondo disco USB:** se all'avvio è collegato un altro disco USB oltre alla chiavetta live, il boot può rallentare. Attendere: poi parte. Per un avvio più rapido collegare il disco dopo l'avvio.
 - **Sessione live:** senza QUELO-DATA log e configurazioni non vengono salvati.
-- **Release candidate:** la `1.0-rc1` è una versione candidata alla 1.0; possono esserci limiti noti.
+- **Release candidate:** la `1.0-rc1` è una versione candidata alla 1.0; potrebbero esserci limiti e bug ancora da scoprire: se si presentano, segnalateli con una [Issue su GitHub](https://github.com/alby-quelo/QueloDiskUtility/issues).
 - **Segnalazioni:** aprire una [Issue su GitHub](https://github.com/alby-quelo/QueloDiskUtility/issues) indicando versione, passi per riprodurre e risultato atteso/ottenuto.
 
 ### Disclaimer
@@ -44,7 +44,7 @@ The **QUELO-DATA** area on the live USB stick contains `logs/` and `config/`. If
 
 - **Slow boot with a second USB disk:** if another USB disk is connected at boot in addition to the live stick, boot may be slower. Wait: it will start. For faster boot connect the disk after boot.
 - **Live session:** without QUELO-DATA, logs and configuration are not saved.
-- **Release candidate:** `1.0-rc1` is a candidate for 1.0; known limitations may exist.
+- **Release candidate:** `1.0-rc1` is a candidate for 1.0; there may be limitations and bugs still to be discovered: if they occur, please report them with a [GitHub Issue](https://github.com/alby-quelo/QueloDiskUtility/issues).
 - **Reporting:** open a [GitHub Issue](https://github.com/alby-quelo/QueloDiskUtility/issues) with version, steps to reproduce and expected/actual result.
 
 ### Disclaimer
