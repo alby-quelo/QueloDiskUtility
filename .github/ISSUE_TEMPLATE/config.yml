@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Manuale utente / User manual
+    url: https://alby-quelo.github.io/QueloDiskUtility/manuale/
+    about: Guida pratica all'uso di Quelo Disk Utility / Practical guide to Quelo Disk Utility
+  - name: Release e download
+    url: https://github.com/alby-quelo/QueloDiskUtility/releases
+    about: ISO e file di checksum / ISO image and checksum files
+  - name: Firmware inclusi
+    url: https://alby-quelo.github.io/QueloDiskUtility/firmware.html
+    about: Elenco firmware hardware della distro / Included hardware firmware list
