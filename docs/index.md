@@ -38,6 +38,10 @@ Quelo Disk Utility è una distribuzione **live** basata su **Debian GNU/Linux (t
 - **File Manager** (Midnight Commander), **Shell**, **Setting**, **Help/About**
 - **QUELO-DATA** — area dati sulla chiavetta per log e configurazione (`logs/`, `config/`)
 
+### Firmware hardware
+
+La distro include **tutti i firmware possibili per l'hardware** disponibili nei repository Debian: Wi-Fi, rete ethernet, storage/HBA, connettività e microcode CPU. Vedi l'[elenco completo dei firmware](https://alby-quelo.github.io/QueloDiskUtility/firmware.html). I firmware grafici/GPU sono esclusi di proposito (nessun desktop).
+
 ### Download e avvio
 
 La ISO `quelodiskutility-1.0-rc1.iso` (776.329.216 byte) è nella pagina [Releases](https://github.com/alby-quelo/QueloDiskUtility/releases).
@@ -50,7 +54,7 @@ sudo dd if=quelodiskutility-1.0-rc1.iso of=/dev/sdX bs=4M status=progress conv=f
 sync
 ```
 
-Sostituire `/dev/sdX` con il dispositivo della chiavetta (`lsblk` per verificare). Avviare il PC dalla chiavetta e scegliere **Quelo Disk Utility 1.0-rc1** (o **FAILSAFE**) nel menu GRUB.
+Sostituire `/dev/sdX` con il dispositivo della chiavetta (`lsblk` per verificare). In alternativa si può usare **[balenaEtcher](https://etcher.io/) (testato)** o un software simile. Avviare il PC dalla chiavetta e scegliere **Quelo Disk Utility 1.0-rc1** (o **FAILSAFE**) nel menu GRUB.
 
 Tasti principali: **Su/Giù** naviga, **Sinistra/Destra** cambia valore, **Invio** conferma, **ESC** indietro, **M** menu principale, **I** informazioni di sistema, **H** help. Dettagli in [docs/tui-navigation.md](https://github.com/alby-quelo/QueloDiskUtility/blob/main/docs/tui-navigation.md).
 
@@ -90,6 +94,10 @@ Quelo Disk Utility is a **live** distribution based on **Debian GNU/Linux (trixi
 - **File Manager** (Midnight Commander), **Shell**, **Settings**, **Help/About**
 - **QUELO-DATA** — data area on the stick for logs and configuration (`logs/`, `config/`)
 
+### Hardware firmware
+
+The distro includes **all available firmware for the hardware** from the Debian repositories: Wi-Fi, ethernet, storage/HBA, connectivity and CPU microcode. See the [full firmware list](https://alby-quelo.github.io/QueloDiskUtility/firmware.html). Graphics/GPU firmware is intentionally excluded (no desktop).
+
 ### Download and boot
 
 The `quelodiskutility-1.0-rc1.iso` image (776,329,216 bytes) is on the [Releases](https://github.com/alby-quelo/QueloDiskUtility/releases) page.
@@ -102,7 +110,7 @@ sudo dd if=quelodiskutility-1.0-rc1.iso of=/dev/sdX bs=4M status=progress conv=f
 sync
 ```
 
-Replace `/dev/sdX` with your USB device (check with `lsblk`). Boot the PC from the stick and choose **Quelo Disk Utility 1.0-rc1** (or **FAILSAFE**) in the GRUB menu.
+Replace `/dev/sdX` with your USB device (check with `lsblk`). Alternatively, **[balenaEtcher](https://etcher.io/) (tested)** or similar software can be used. Boot the PC from the stick and choose **Quelo Disk Utility 1.0-rc1** (or **FAILSAFE**) in the GRUB menu.
 
 Main keys: **Up/Down** navigate, **Left/Right** change value, **Enter** confirm, **ESC** back, **M** main menu, **I** system information, **H** help. Details in [docs/tui-navigation.md](https://github.com/alby-quelo/QueloDiskUtility/blob/main/docs/tui-navigation.md).
 
