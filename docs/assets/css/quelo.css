@@ -199,12 +199,14 @@ a:hover, a:focus {
   background: transparent;
   border-bottom-color: var(--q-yellow);
 }
-.q-window-title .q-window-remote {
+.q-window-title .q-window-remote,
+.q-window-title .q-window-qdu {
   color: var(--q-blue);
   border: 0;
   border-bottom: 1px dotted var(--q-line);
 }
-.q-window-title .q-window-remote:hover, .q-window-title .q-window-remote:focus {
+.q-window-title .q-window-remote:hover, .q-window-title .q-window-remote:focus,
+.q-window-title .q-window-qdu:hover, .q-window-title .q-window-qdu:focus {
   color: var(--q-green);
   background: transparent;
   border-bottom-color: var(--q-yellow);
