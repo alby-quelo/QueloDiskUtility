@@ -25,9 +25,11 @@ Navigazione tipica di Midnight Commander: **Tab** cambia pannello, **frecce** mu
 
 ### Vai alla shell
 
-Dal menu principale scegliere `8` **Vai alla shell** per aprire la console di sistema. È utile per comandi avanzati o per controllare l'area QUELO-DATA; alla chiusura della shell si torna alla TUI.
+Dal menu principale scegliere `8` **Vai alla shell** per aprire la console di sistema. È utile per comandi avanzati o per controllare l'area QUELO-DATA; per uscire dalla shell dare il comando `exit`: alla chiusura della shell si torna alla TUI.
 
 > La shell gira con i privilegi di amministrazione: usare i comandi con attenzione.
+
+Si può aprire una shell anche con il tipico comando **Alt+F2**.
 </div>
 
 <div class="q-lang-panel" data-lang-panel="en" lang="en" hidden markdown="1">
@@ -48,9 +50,11 @@ Typical Midnight Commander navigation: **Tab** switches panel, **arrow keys** mo
 
 ### Go to shell
 
-From the main menu choose `8` **Go to shell** to open the system console. It is useful for advanced commands or to inspect the QUELO-DATA area; when the shell closes you return to the TUI.
+From the main menu choose `8` **Go to shell** to open the system console. It is useful for advanced commands or to inspect the QUELO-DATA area; to exit the shell run the `exit` command: when the shell closes you return to the TUI.
 
 > The shell runs with administrator privileges: use commands carefully.
+
+A shell can also be opened with the typical **Alt+F2** key combination.
 </div>
 
 <div class="q-pager">
