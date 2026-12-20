@@ -25,7 +25,7 @@ Quelo Disk Utility è una distribuzione **live** basata su **Debian GNU/Linux (t
 - **Help / lista comandi** e **About** (`H` → `A`) — guida ai tasti, crediti e licenze.
 - **QUELO-DATA** — area dati sulla chiavetta live per log e configurazione (`logs/`, `config/`); la TUI propone di crearla al primo avvio.
 - **Firmware hardware** — tutti i firmware possibili per l'hardware (Wi-Fi, rete ethernet, storage/HBA, connettività, microcode CPU): [elenco completo](https://alby-quelo.github.io/QueloDiskUtility/firmware.html).
-- **Assistenza remota (SSH)** — collegamento via SSH se il sistema è raggiungibile (anche da reti esterne con IP pubblico, port forwarding o VPN); client desktop per l'assistente in [remote-client/](remote-client/README.md); per i sistemi non raggiungibili direttamente si usa **[Quelo Connection DU](https://alby-quelo.github.io/QueloDiskUtility/quelo-connection-du.html)** (ponte in uscita con TUI nel browser).
+- **Assistenza remota (SSH)** — collegamento via SSH se il sistema è raggiungibile (anche da reti esterne con IP pubblico, port forwarding o VPN); client desktop per l'assistente in [remote-client/](remote-client/README.md) (**solo per sistemi Linux**); per l'assistenza remota da qualsiasi sistema operativo, o per i sistemi non raggiungibili direttamente, si usa **[Quelo Connection DU](https://alby-quelo.github.io/QueloDiskUtility/quelo-connection-du.html)** (ponte in uscita con TUI nel browser, **cross-platform**: usabile da qualsiasi sistema operativo con un browser).
 
 ### Requisiti minimi
 
@@ -150,7 +150,7 @@ Quelo Disk Utility is a **live** distribution based on **Debian GNU/Linux (trixi
 - **Help / command list** and **About** (`H` → `A`) — key guide, credits and licenses.
 - **QUELO-DATA** — data area on the live USB stick for logs and configuration (`logs/`, `config/`); the TUI offers to create it on first boot.
 - **Hardware firmware** — all available firmware for the hardware (Wi-Fi, ethernet, storage/HBA, connectivity, CPU microcode): [full list](https://alby-quelo.github.io/QueloDiskUtility/firmware.html).
-- **Remote access (SSH)** — SSH connection when the system is reachable (also from external networks with public IP, port forwarding or VPN); desktop client for the assistant in [remote-client/](remote-client/README.md); for systems not directly reachable, **[Quelo Connection DU](https://alby-quelo.github.io/QueloDiskUtility/quelo-connection-du.html)** is used (outbound bridge with TUI in the browser).
+- **Remote access (SSH)** — SSH connection when the system is reachable (also from external networks with public IP, port forwarding or VPN); desktop client for the assistant in [remote-client/](remote-client/README.md) (**Linux systems only**); for remote assistance from any operating system, or for systems not directly reachable, **[Quelo Connection DU](https://alby-quelo.github.io/QueloDiskUtility/quelo-connection-du.html)** is used (outbound bridge with TUI in the browser, **cross-platform**: usable from any operating system with a browser).
 
 ### Minimum requirements
 
