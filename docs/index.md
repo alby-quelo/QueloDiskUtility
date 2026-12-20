@@ -42,8 +42,8 @@ Quelo Disk Utility è una distribuzione **live** basata su **Debian GNU/Linux (t
 
 La ISO `quelodiskutility-1.0-rc1.iso` (776.329.216 byte) è nella pagina [Releases](https://github.com/alby-quelo/QueloDiskUtility/releases).
 
-- md5: `f3b5ef236754e00c9093a886aa8801f4`
-- sha256: `a388efed9fcfd2aac29f7360ba1cd14376ef6c6cc73d4690b427483dee027150`
+- md5: `f8b6c4c053f1a44d7574c804bcc90a45`
+- sha256: `a489e015bb5cc4c8a3952133d1f179c9913fba8be8f4834ddbfd0ca8888b9eec`
 
 ```bash
 sudo dd if=quelodiskutility-1.0-rc1.iso of=/dev/sdX bs=4M status=progress conv=fsync
@@ -94,8 +94,8 @@ Quelo Disk Utility is a **live** distribution based on **Debian GNU/Linux (trixi
 
 The `quelodiskutility-1.0-rc1.iso` image (776,329,216 bytes) is on the [Releases](https://github.com/alby-quelo/QueloDiskUtility/releases) page.
 
-- md5: `f3b5ef236754e00c9093a886aa8801f4`
-- sha256: `a388efed9fcfd2aac29f7360ba1cd14376ef6c6cc73d4690b427483dee027150`
+- md5: `f8b6c4c053f1a44d7574c804bcc90a45`
+- sha256: `a489e015bb5cc4c8a3952133d1f179c9913fba8be8f4834ddbfd0ca8888b9eec`
 
 ```bash
 sudo dd if=quelodiskutility-1.0-rc1.iso of=/dev/sdX bs=4M status=progress conv=fsync
