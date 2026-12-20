@@ -138,6 +138,27 @@ a:hover, a:focus {
 .q-nav a:hover .q-key { color: var(--q-yellow); }
 .q-nav-sep { color: var(--q-line); letter-spacing: 0.04em; }
 
+/* Language switch */
+.q-lang-btn {
+  font: inherit;
+  color: var(--q-fg);
+  background: transparent;
+  border: 0;
+  padding: 0.1rem 0.15rem;
+  cursor: pointer;
+}
+.q-lang-btn:hover, .q-lang-btn:focus {
+  color: var(--q-green);
+  background: rgba(62, 255, 0, 0.08);
+  outline: none;
+}
+.q-lang-btn:hover .q-key { color: var(--q-yellow); }
+.q-lang-btn.is-active {
+  color: var(--q-green);
+  border-bottom: 1px solid var(--q-green);
+}
+.q-lang-panel[hidden] { display: none !important; }
+
 /* Main window */
 .q-main {
   grid-area: main;
