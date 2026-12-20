@@ -73,7 +73,7 @@ Campi del profilo: Profile, Server, Port, Username, Use pass, Password, Auth, Ce
   <figcaption>Rete e stato email dopo la connessione WWAN / Network and mail status after WWAN connection</figcaption>
 </figure>
 
-Con un modem interno/USB il pannello mostra operatore, segnale e stato della connessione; seguire le richieste (es. PIN SIM) e usare `CONNECT`/`DISCONNECT` per collegare o scollegare.
+Con un modem interno/USB il pannello mostra operatore, segnale e stato della connessione; seguire le richieste e usare `CONNECT`/`DISCONNECT` per collegare o scollegare.
 </div>
 
 <div class="q-lang-panel" data-lang-panel="en" lang="en" hidden markdown="1">
@@ -142,7 +142,7 @@ Profile fields: Profile, Server, Port, Username, Use pass, Password, Auth, Certi
   <figcaption>Rete e stato email dopo la connessione WWAN / Network and mail status after WWAN connection</figcaption>
 </figure>
 
-With an internal/USB modem the panel shows operator, signal and connection status; follow the prompts (e.g. SIM PIN) and use `CONNECT`/`DISCONNECT` to connect or disconnect.
+With an internal/USB modem the panel shows operator, signal and connection status; follow the prompts and use `CONNECT`/`DISCONNECT` to connect or disconnect.
 </div>
 
 <div class="q-pager">
