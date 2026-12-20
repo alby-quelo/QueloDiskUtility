@@ -10,6 +10,7 @@ title: Quelo Disk Utility
   <a class="q-btn" href="https://github.com/alby-quelo/QueloDiskUtility">[ GitHub — sorgenti ]</a>
   <a class="q-btn" href="{{ '/manuale/' | relative_url }}">[ Manuale utente ]</a>
   <a class="q-btn" href="{{ '/remote-client.html' | relative_url }}">[ Remote client ]</a>
+  <a class="q-btn" href="{{ '/quelo-connection-du.html' | relative_url }}">[ Quelo Connection DU ]</a>
   <a class="q-btn" href="#screenshots">[ Screenshot ]</a>
 </div>
 
@@ -44,9 +45,9 @@ Quelo Disk Utility è una distribuzione **live** basata su **Debian GNU/Linux (t
 
 La distro include **tutti i firmware possibili per l'hardware** disponibili nei repository Debian: Wi-Fi, rete ethernet, storage/HBA, connettività e microcode CPU. Vedi l'[elenco completo dei firmware](https://alby-quelo.github.io/QueloDiskUtility/firmware.html). I firmware grafici/GPU sono esclusi di proposito (nessun desktop).
 
-### Assistenza remota (SSH) e Remote client
+### Assistenza remota (SSH), Remote client e Quelo Connection DU
 
-Quelo Disk Utility può essere raggiunta via **SSH** (sulla distro sono presenti il server SSH e il comando `remote`): funziona in LAN oppure da **reti esterne solo se il sistema è raggiungibile** (IP pubblico, port forwarding, VPN o rete instradata; porte/firewall aperti), con gli stessi limiti di una connessione SSH. Per l'assistente c'è il **[Remote client](https://alby-quelo.github.io/QueloDiskUtility/remote-client.html)** (client desktop con GUI, nella cartella `remote-client/` del repo). Per i sistemi non raggiungibili direttamente si usa **Quelo Connection DU**.
+Quelo Disk Utility può essere raggiunta via **SSH** (sulla distro sono presenti il server SSH e il comando `remote`): funziona in LAN oppure da **reti esterne solo se il sistema è raggiungibile** (IP pubblico, port forwarding, VPN o rete instradata; porte/firewall aperti), con gli stessi limiti di una connessione SSH. Per l'assistente c'è il **[Remote client](https://alby-quelo.github.io/QueloDiskUtility/remote-client.html)** (client desktop con GUI, nella cartella `remote-client/` del repo). Per i sistemi non raggiungibili direttamente si usa **[Quelo Connection DU](https://alby-quelo.github.io/QueloDiskUtility/quelo-connection-du.html)** (ponte in uscita con TUI nel browser).
 
 ### Download e avvio
 
@@ -106,9 +107,9 @@ Quelo Disk Utility is a **live** distribution based on **Debian GNU/Linux (trixi
 
 The distro includes **all available firmware for the hardware** from the Debian repositories: Wi-Fi, ethernet, storage/HBA, connectivity and CPU microcode. See the [full firmware list](https://alby-quelo.github.io/QueloDiskUtility/firmware.html). Graphics/GPU firmware is intentionally excluded (no desktop).
 
-### Remote access (SSH) and Remote client
+### Remote access (SSH), Remote client and Quelo Connection DU
 
-Quelo Disk Utility can be reached over **SSH** (the distro includes the SSH server and the `remote` command): it works on a LAN, or from **external networks only if the system is reachable** (public IP, port forwarding, VPN or routed network; firewall/ports open), with the same limits as an SSH connection. For the assistant there is the **[Remote client](https://alby-quelo.github.io/QueloDiskUtility/remote-client.html)** (desktop GUI client, in the `remote-client/` folder of the repo). For systems not directly reachable, use **Quelo Connection DU**.
+Quelo Disk Utility can be reached over **SSH** (the distro includes the SSH server and the `remote` command): it works on a LAN, or from **external networks only if the system is reachable** (public IP, port forwarding, VPN or routed network; firewall/ports open), with the same limits as an SSH connection. For the assistant there is the **[Remote client](https://alby-quelo.github.io/QueloDiskUtility/remote-client.html)** (desktop GUI client, in the `remote-client/` folder of the repo). For systems not directly reachable, use **[Quelo Connection DU](https://alby-quelo.github.io/QueloDiskUtility/quelo-connection-du.html)** (outbound bridge with TUI in the browser).
 
 ### Download and boot
 
