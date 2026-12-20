@@ -8,6 +8,7 @@ title: Quelo Disk Utility
 <div class="q-actions">
   <a class="q-btn q-btn-main" href="https://github.com/alby-quelo/QueloDiskUtility/releases">[ Download ISO — Releases ]</a>
   <a class="q-btn" href="https://github.com/alby-quelo/QueloDiskUtility">[ GitHub — sorgenti ]</a>
+  <a class="q-btn" href="{{ '/manuale/' | relative_url }}">[ Manuale utente ]</a>
   <a class="q-btn" href="#screenshots">[ Screenshot ]</a>
 </div>
 
