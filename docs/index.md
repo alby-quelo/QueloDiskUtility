@@ -54,7 +54,9 @@ sudo dd if=quelodiskutility-1.0-rc1.iso of=/dev/sdX bs=4M status=progress conv=f
 sync
 ```
 
-Sostituire `/dev/sdX` con il dispositivo della chiavetta (`lsblk` per verificare). In alternativa si può usare **[balenaEtcher](https://etcher.io/) (testato)** o un software simile. Avviare il PC dalla chiavetta e scegliere **Quelo Disk Utility 1.0-rc1** (o **FAILSAFE**) nel menu GRUB.
+Sostituire `/dev/sdX` con il dispositivo della chiavetta (`lsblk` per verificare). In alternativa si può usare **[balenaEtcher](https://etcher.io/) (testato)** o un software simile.
+
+Avviare il PC dalla chiavetta: eseguirà GRUB con timeout di 3 secondi.
 
 Tasti principali: **Su/Giù** naviga, **Sinistra/Destra** cambia valore, **Invio** conferma, **ESC** indietro, **M** menu principale, **I** informazioni di sistema, **H** help. Dettagli in [docs/tui-navigation.md](https://github.com/alby-quelo/QueloDiskUtility/blob/main/docs/tui-navigation.md).
 
@@ -110,7 +112,9 @@ sudo dd if=quelodiskutility-1.0-rc1.iso of=/dev/sdX bs=4M status=progress conv=f
 sync
 ```
 
-Replace `/dev/sdX` with your USB device (check with `lsblk`). Alternatively, **[balenaEtcher](https://etcher.io/) (tested)** or similar software can be used. Boot the PC from the stick and choose **Quelo Disk Utility 1.0-rc1** (or **FAILSAFE**) in the GRUB menu.
+Replace `/dev/sdX` with your USB device (check with `lsblk`). Alternatively, **[balenaEtcher](https://etcher.io/) (tested)** or similar software can be used.
+
+Boot the PC from the stick: GRUB will run with a 3-second timeout.
 
 Main keys: **Up/Down** navigate, **Left/Right** change value, **Enter** confirm, **ESC** back, **M** main menu, **I** system information, **H** help. Details in [docs/tui-navigation.md](https://github.com/alby-quelo/QueloDiskUtility/blob/main/docs/tui-navigation.md).
 
