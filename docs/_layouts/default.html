@@ -24,8 +24,8 @@
     <nav class="q-nav" aria-label="Menu principale / Main menu">
       <div class="q-nav-inner">
         <span class="q-nav-title">MAIN MENU</span>
-        <a href="#italiano"><span class="q-key">[1]</span> Italiano</a>
-        <a href="#english"><span class="q-key">[2]</span> English</a>
+        <button type="button" class="q-lang-btn is-active" data-lang-btn="it" aria-pressed="true"><span class="q-key">[1]</span> Italiano</button>
+        <button type="button" class="q-lang-btn" data-lang-btn="en" aria-pressed="false"><span class="q-key">[2]</span> English</button>
         <a href="#screenshots"><span class="q-key">[3]</span> Screenshot</a>
         <span class="q-nav-sep">----</span>
         <a href="https://github.com/alby-quelo/QueloDiskUtility/releases"><span class="q-key">[4]</span> Releases</a>
@@ -57,5 +57,40 @@
       <span>Quelo Disk Utility 1.0-rc1 <span class="q-cursor">_</span></span>
     </footer>
   </div>
+
+  <script>
+    (function () {
+      var panels = document.querySelectorAll('[data-lang-panel]');
+      var buttons = document.querySelectorAll('[data-lang-btn]');
+      var langs = ['it', 'en'];
+      function setLang(lang, save) {
+        if (langs.indexOf(lang) === -1) lang = 'it';
+        for (var i = 0; i < panels.length; i++) {
+          panels[i].hidden = panels[i].getAttribute('data-lang-panel') !== lang;
+        }
+        for (var j = 0; j < buttons.length; j++) {
+          var on = buttons[j].getAttribute('data-lang-btn') === lang;
+          buttons[j].classList.toggle('is-active', on);
+          buttons[j].setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+        document.documentElement.lang = lang;
+        if (save) {
+          try { history.replaceState(null, '', '#' + lang); } catch (e) {}
+          try { localStorage.setItem('quelo-lang', lang); } catch (e) {}
+        }
+      }
+      for (var k = 0; k < buttons.length; k++) {
+        buttons[k].addEventListener('click', function () {
+          setLang(this.getAttribute('data-lang-btn'), true);
+        });
+      }
+      var initial = '';
+      try { initial = localStorage.getItem('quelo-lang') || ''; } catch (e) {}
+      var hash = (location.hash || '').replace('#', '');
+      if (hash === 'italiano' || hash === 'it') initial = 'it';
+      else if (hash === 'english' || hash === 'en') initial = 'en';
+      setLang(langs.indexOf(initial) !== -1 ? initial : 'it', false);
+    })();
+  </script>
 </body>
 </html>
