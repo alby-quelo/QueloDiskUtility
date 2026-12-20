@@ -2,7 +2,7 @@
 
 **Utility per dischi e rete da console: partizionamento, clonazione, backup e ripristino. Live da chiavetta USB, senza desktop.**
 
-[Italiano](#italiano) · [English](#english) · [Screenshot](docs/images/) · [Navigazione TUI](docs/tui-navigation.md) · [Crediti](CREDITS.md) · [Licenza](LICENSE)
+[Italiano](#italiano) · [English](#english) · [Manuale utente](https://alby-quelo.github.io/QueloDiskUtility/manuale/) · [Screenshot](docs/images/) · [Navigazione TUI](docs/tui-navigation.md) · [Crediti](CREDITS.md) · [Licenza](LICENSE)
 
 <a id="italiano"></a>
 ## Italiano
