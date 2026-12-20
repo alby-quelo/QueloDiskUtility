@@ -42,6 +42,8 @@ La voce `L` del menu principale apre lingua, tastiera e fuso orario.
 
 Campi: **Server**, **Port** (4444), **Activation code**, **Agent name**; azioni `[SAVE]`, `[ACTIVATE]`, `[DELETE]`. Lo stato (`Status: off/on`) e il percorso del log sono mostrati nella schermata. È il servizio di assistenza remota in uscita: attivarlo solo con i dati forniti dal proprio referente.
 
+Per il collegamento diretto via SSH (se il sistema è raggiungibile) e il client desktop lato assistente, vedi [Remote client](https://alby-quelo.github.io/QueloDiskUtility/remote-client.html). Per i sistemi non raggiungibili direttamente si usa **Quelo Connection DU**.
+
 ### Help e About
 
 <figure class="q-shot">
@@ -86,6 +88,8 @@ The `L` entry of the main menu opens language, keyboard and timezone.
 </figure>
 
 Fields: **Server**, **Port** (4444), **Activation code**, **Agent name**; actions `[SAVE]`, `[ACTIVATE]`, `[DELETE]`. Status (`Status: off/on`) and log path are shown on screen. It is the outbound remote assistance service: activate it only with the data provided by your contact.
+
+For direct SSH connection (when the system is reachable) and the assistant-side desktop client, see [Remote client](https://alby-quelo.github.io/QueloDiskUtility/remote-client.html). For systems not directly reachable, **Quelo Connection DU** is used.
 
 ### Help and About
 
