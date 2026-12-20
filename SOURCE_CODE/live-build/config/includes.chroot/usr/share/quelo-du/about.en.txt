@@ -1,6 +1,28 @@
 QUELO DISK UTILITY 1.0-rc1
 Disk and network utility for the console: partitioning, cloning,
-backup and restore, diagnostics. Live from a USB stick, no desktop.
+backup and restore. Live from a USB stick, no desktop.
+
+==============================================================
+MINIMUM REQUIREMENTS
+==============================================================
+
+  A computer that turns on (an x86-64 PC, UEFI or legacy BIOS
+  boot) and 1 GB of RAM.
+  USB stick (ISO ~776 MB; 2 GB or more recommended).
+
+==============================================================
+DISCLAIMER
+==============================================================
+
+  Use at your own risk. Quelo Disk Utility is provided "as is",
+  without warranties of any kind, express or implied. Disk,
+  partition, backup and restore operations can cause irreversible
+  data loss: the user is solely responsible for their actions.
+  The project is educational and experimental, with no support or
+  availability commitment. Authors and contributors are not
+  liable for direct, indirect or consequential damages arising
+  from the use of or inability to use the software. Always back
+  up important data before any operation.
 
 ==============================================================
 CREDITS
@@ -27,7 +49,7 @@ fatresize-quelo - FAT filesystem resize (GPLv3)
 Quelo Connect (nossh-agent) - outbound remote assistance
   Alberto Frosio - free non-commercial use license
 
-Disk, filesystem, backup and diagnostics tools (Debian packages):
+Disk, filesystem and backup tools (Debian packages):
   parted, gdisk, fdisk, testdisk, e2fsprogs, ntfs-3g, dosfstools,
   exfatprogs, btrfs-progs, xfsprogs, lvm2, mdadm, cryptsetup,
   dislocker, chntpw, rsync, restic, partclone, partimage, gddrescue,
@@ -87,3 +109,12 @@ QUELO DISK UTILITY - ORIGINAL PROJECT
     Not allowed: commercial use without authorization.
 
   Quelo Disk Utility project Copyright - Alberto Frosio (Alby)
+
+==============================================================
+REPORTING ERRORS IN CREDITS AND LICENSES
+==============================================================
+
+  If a citation is missing or a license is incorrectly reported
+  by mistake, please report it by opening an Issue:
+  https://github.com/alby-quelo/QueloDiskUtility/issues
+  it will be corrected or added.
