@@ -10,7 +10,7 @@ title: Manuale utente
 <div class="q-lang-panel" data-lang-panel="it" lang="it" markdown="1">
 ## Italiano
 
-Guida pratica all'uso di **Quelo Disk Utility 1.0-rc1**: dalla creazione della chiavetta USB alle operazioni su dischi, backup, clonazione e partizioni, fino a rete, impostazioni e soluzione dei problemi. Ogni sezione è una pagina dedicata; usa il menu qui sopra per navigare.
+Guida pratica all'uso di **Quelo Disk Utility 1.0-rc1**: dal primo avvio alle operazioni su dischi, backup, clonazione e partizioni, fino a rete, impostazioni e soluzione dei problemi. Ogni sezione è una pagina dedicata; usa il menu qui sopra per navigare.
 
 <div class="q-manual-index">
   <a href="{{ '/manuale/01-primo-avvio.html' | relative_url }}"><span class="q-key">[1]</span> Primo avvio</a>
@@ -34,7 +34,7 @@ Link utili: [Firmware inclusi](https://alby-quelo.github.io/QueloDiskUtility/fir
 <div class="q-lang-panel" data-lang-panel="en" lang="en" hidden markdown="1">
 ## English
 
-Practical guide to using **Quelo Disk Utility 1.0-rc1**: from creating the USB stick to disk operations, backup, cloning and partitions, as well as network, settings and troubleshooting. Each section is a dedicated page; use the menu above to navigate.
+Practical guide to using **Quelo Disk Utility 1.0-rc1**: from first boot to disk operations, backup, cloning and partitions, as well as network, settings and troubleshooting. Each section is a dedicated page; use the menu above to navigate.
 
 <div class="q-manual-index">
   <a href="{{ '/manuale/01-primo-avvio.html' | relative_url }}"><span class="q-key">[1]</span> First boot</a>
