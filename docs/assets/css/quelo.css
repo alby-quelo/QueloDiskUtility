@@ -183,6 +183,16 @@ a:hover, a:focus {
   letter-spacing: 0.13em;
   text-transform: uppercase;
 }
+.q-window-title .q-window-home {
+  color: inherit;
+  border: 0;
+  border-bottom: 1px dotted var(--q-line);
+}
+.q-window-title .q-window-home:hover, .q-window-title .q-window-home:focus {
+  color: var(--q-green);
+  background: transparent;
+  border-bottom-color: var(--q-yellow);
+}
 .q-version { color: var(--q-yellow); }
 .q-window-sub { color: var(--q-dim); letter-spacing: 0.06em; }
 .q-content {
