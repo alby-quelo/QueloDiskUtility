@@ -1,0 +1,16 @@
+#!/usr/bin/env xdg-open
+# Template: sostituire __REMOTE_CLIENT__ con il percorso assoluto della cartella remote-client
+# (es. sed "s|__REMOTE_CLIENT__|$PWD|g" quelo-remote.desktop > ~/.local/share/applications/quelo-remote.desktop)
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Quelo remote
+GenericName=Assistenza remota Quelo Disk Utility
+Comment=Apre il client di assistenza remota Quelo Disk Utility
+Exec=__REMOTE_CLIENT__/avvia-quelo-remote.sh
+Path=__REMOTE_CLIENT__
+Icon=__REMOTE_CLIENT__/quelo-mascot.png
+Terminal=false
+StartupNotify=true
+Categories=Network;RemoteAccess;
+Keywords=quelo;remote;assistenza;ssh;diskutility;
