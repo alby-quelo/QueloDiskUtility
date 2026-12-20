@@ -1,0 +1,14 @@
+[Unit]
+Description=Quelo Connection DU - ponte QDU (gemello, agenti su 4444)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/nossh-server-qdu -config /etc/nossh-qdu/server.yaml
+Restart=on-failure
+RestartSec=5
+StateDirectory=nossh-qdu
+
+[Install]
+WantedBy=multi-user.target

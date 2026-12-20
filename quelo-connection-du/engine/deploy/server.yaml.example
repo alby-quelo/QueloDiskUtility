@@ -1,0 +1,9 @@
+# Quelo Connection DU - ponte QDU (gemello). Copia in /etc/nossh-qdu/server.yaml.
+listen_addr: 0.0.0.0
+agent_port: 4444          # agenti della distro (porta aperta sul firewall)
+client_port: 7001         # client: SOLO interno (lo usa il pannello)
+admin_port: 8082          # API admin: SOLO 127.0.0.1 (lo impone il codice)
+admin_token: "CAMBIA_ME"  # token del pannello QDU (qdu_admin_token)
+install_token: ""         # percorso legacy (client di oggi); vuoto = disabilitato
+enroll_ttl_minutes: 1440  # validita degli inviti in minuti (1440 = 24 ore)
+data_dir: /var/lib/nossh-qdu
