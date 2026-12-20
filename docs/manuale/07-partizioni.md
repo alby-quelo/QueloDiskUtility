@@ -17,7 +17,7 @@ Dal menu principale scegliere `6` **Partiziona Dischi**.
   <figcaption>Scelta del disco da partizionare / Choose the disk to partition</figcaption>
 </figure>
 
-Scegliere con attenzione il disco di destinazione (la partizione live della chiavetta non va modificata).
+Scegliere con attenzione il disco su cui lavorare (la partizione live della chiavetta non va modificata).
 
 <figure class="q-shot">
   <a href="../images/10b-partiziona-dischi-disco.png"><img src="../images/10b-partiziona-dischi-disco.png" alt="Editor partizioni" loading="lazy"></a>
@@ -50,7 +50,7 @@ From the main menu choose `6` **Partition disks**.
   <figcaption>Scelta del disco da partizionare / Choose the disk to partition</figcaption>
 </figure>
 
-Choose the target disk carefully (do not modify the live USB partition).
+Choose the disk to work on carefully (do not modify the live USB partition).
 
 <figure class="q-shot">
   <a href="../images/10b-partiziona-dischi-disco.png"><img src="../images/10b-partiziona-dischi-disco.png" alt="Partition editor" loading="lazy"></a>
