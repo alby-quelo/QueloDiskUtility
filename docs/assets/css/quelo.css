@@ -55,38 +55,64 @@ a:hover, a:focus {
 }
 .q-skip:focus { left: 0; }
 
-/* Header / hero: logo-menu image on black (as in the TUI) */
-.q-hero {
-  background: #000;
-  border-bottom: 1px dashed var(--q-line);
-}
-.q-hero-link {
-  display: block;
-  max-width: 960px;
+/* Layout TUI: Quelo a sinistra, motto in alto a destra, contenuto nello spazio nero */
+.q-shell {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-areas:
+    "logo motto"
+    "logo nav"
+    "logo main"
+    "logo footer";
+  max-width: 1280px;
   margin: 0 auto;
-  border: 0;
+  background: #000;
 }
-.q-hero-link:hover, .q-hero-link:focus { background: transparent; border: 0; }
-.q-hero-img {
+.q-logo {
+  grid-area: logo;
+  align-self: start;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: #000;
+}
+.q-logo-link {
+  display: block;
+  border: 0;
+  line-height: 0;
+}
+.q-logo-link:hover, .q-logo-link:focus { background: transparent; border: 0; }
+.q-logo img {
   display: block;
   width: 100%;
-  max-width: 960px;
   height: auto;
-  margin: 0 auto;
+}
+.q-motto {
+  grid-area: motto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 8px 24px 0 0;
+  background: #000;
+}
+.q-motto img {
+  display: block;
+  width: 100%;
+  max-width: 620px;
+  height: auto;
 }
 
 /* TUI-like main menu bar */
 .q-nav {
+  grid-area: nav;
   position: sticky;
   top: 0;
   z-index: 50;
-  background: rgba(0, 0, 0, 0.95);
+  background: rgba(0, 0, 0, 0.96);
   border-bottom: 1px dashed var(--q-line);
 }
 .q-nav-inner {
-  max-width: var(--q-max);
-  margin: 0 auto;
-  padding: 0.55rem 20px;
+  padding: 0.55rem 24px 0.55rem 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -114,9 +140,9 @@ a:hover, a:focus {
 
 /* Main window */
 .q-main {
-  max-width: var(--q-max);
-  margin: 0 auto;
-  padding: 26px 20px 28px;
+  grid-area: main;
+  min-width: 0;
+  padding: 14px 24px 28px 0;
 }
 .q-window {
   background: var(--q-panel);
@@ -305,9 +331,8 @@ a:hover, a:focus {
 }
 .q-green { color: var(--q-green); }
 .q-footer {
-  max-width: var(--q-max);
-  margin: 0 auto;
-  padding: 0 20px 42px;
+  grid-area: footer;
+  padding: 0 24px 36px 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -320,13 +345,25 @@ a:hover, a:focus {
 .q-cursor { color: var(--q-green); animation: q-blink 1.1s steps(1) infinite; }
 @keyframes q-blink { 50% { opacity: 0; } }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
+  .q-shell {
+    grid-template-columns: 96px minmax(0, 1fr);
+    grid-template-areas:
+      "logo motto"
+      "nav nav"
+      "main main"
+      "footer footer";
+  }
+  .q-logo { position: static; }
+  .q-motto { padding: 8px 12px 0 4px; align-items: center; }
+  .q-motto img { max-width: 100%; }
   .q-nav-inner { gap: 0.35rem 0.8rem; font-size: 0.76rem; padding: 0.5rem 12px; }
   .q-nav-title { width: 100%; margin: 0; }
   .q-nav-sep { display: none; }
-  .q-main { padding: 18px 10px 22px; }
+  .q-main { padding: 12px 10px 20px; }
   .q-content { padding: 20px 16px 24px; }
   .q-window-title { flex-direction: column; gap: 0.15rem; }
+  .q-footer { padding: 0 12px 30px; }
   .gallery { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
 }
 
