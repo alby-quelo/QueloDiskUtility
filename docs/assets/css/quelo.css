@@ -337,6 +337,62 @@ a:hover, a:focus {
 }
 .q-gallery-note { color: var(--q-dim); font-size: 0.8rem; }
 
+
+/* Manuale utente */
+.q-manual-nav {
+  margin: 0 0 1.6rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px dashed var(--q-line);
+  background: #020606;
+  font-size: 0.8rem;
+}
+.q-manual-nav-title {
+  color: var(--q-blue);
+  font-size: 0.74rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  margin-bottom: 0.35rem;
+}
+.q-manual-nav-title span { color: var(--q-dim); letter-spacing: 0.05em; text-transform: none; }
+.q-manual-links { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; }
+.q-manual-links a { color: var(--q-fg); border: 0; padding: 0.1rem 0.15rem; }
+.q-manual-links a:hover, .q-manual-links a:focus { color: var(--q-green); background: rgba(62, 255, 0, 0.08); border: 0; }
+.q-manual-links a:hover .q-key { color: var(--q-yellow); }
+.q-shot {
+  margin: 1rem 0 1.4rem;
+  padding: 5px;
+  max-width: 860px;
+  background: #000;
+  border: 1px solid var(--q-line-dim);
+}
+.q-shot a { display: block; border: 0; }
+.q-shot a:hover, .q-shot a:focus { background: transparent; border: 0; }
+.q-shot img { display: block; width: 100%; height: auto; border: 1px solid #000; }
+.q-shot figcaption { padding: 0.45rem 2px 2px; color: var(--q-dim); font-size: 0.75rem; letter-spacing: 0.02em; }
+.q-shot:hover { border-color: var(--q-yellow); }
+.q-pager {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.6rem 1.2rem;
+  margin: 2rem 0 0;
+  padding-top: 0.8rem;
+  border-top: 1px dashed var(--q-line);
+  font-size: 0.8rem;
+}
+.q-manual-index { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin: 1rem 0 1.2rem; }
+.q-manual-index a {
+  display: block;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--q-line-dim);
+  background: #020606;
+  color: var(--q-fg);
+  font-size: 0.82rem;
+}
+.q-manual-index a:hover, .q-manual-index a:focus { border-color: var(--q-yellow); color: var(--q-green); background: rgba(62, 255, 0, 0.05); }
+.q-manual-index .q-key { margin-right: 0.25rem; }
+@media (max-width: 760px) { .q-shot { max-width: 100%; } }
+
 /* Status bar and footer */
 .q-statusbar {
   display: flex;
