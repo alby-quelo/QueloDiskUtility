@@ -24,6 +24,7 @@ Quelo Disk Utility è una distribuzione **live** basata su **Debian GNU/Linux (t
 - **Setting / Carica Setting** — lingua, tastiera, fuso orario e profili salvati.
 - **Help / lista comandi** e **About** (`H` → `A`) — guida ai tasti, crediti e licenze.
 - **QUELO-DATA** — area dati sulla chiavetta live per log e configurazione (`logs/`, `config/`); la TUI propone di crearla al primo avvio.
+- **Firmware hardware** — tutti i firmware possibili per l'hardware (Wi-Fi, rete ethernet, storage/HBA, connettività, microcode CPU): [elenco completo](https://alby-quelo.github.io/QueloDiskUtility/firmware.html).
 
 ### Requisiti minimi
 
@@ -55,7 +56,7 @@ sudo dd if=quelodiskutility-1.0-rc1.iso of=/dev/sdX bs=4M status=progress conv=f
 sync
 ```
 
-Sostituire `/dev/sdX` con il dispositivo della tua chiavetta (controllare con `lsblk` prima di scrivere). In alternativa si può usare balenaEtcher o uno strumento simile.
+Sostituire `/dev/sdX` con il dispositivo della tua chiavetta (controllare con `lsblk` prima di scrivere). In alternativa si può usare **[balenaEtcher](https://etcher.io/) (testato)** o un software simile.
 
 ### Primo avvio
 
@@ -147,6 +148,7 @@ Quelo Disk Utility is a **live** distribution based on **Debian GNU/Linux (trixi
 - **Settings / Load settings** — language, keyboard, timezone and saved profiles.
 - **Help / command list** and **About** (`H` → `A`) — key guide, credits and licenses.
 - **QUELO-DATA** — data area on the live USB stick for logs and configuration (`logs/`, `config/`); the TUI offers to create it on first boot.
+- **Hardware firmware** — all available firmware for the hardware (Wi-Fi, ethernet, storage/HBA, connectivity, CPU microcode): [full list](https://alby-quelo.github.io/QueloDiskUtility/firmware.html).
 
 ### Minimum requirements
 
@@ -178,7 +180,7 @@ sudo dd if=quelodiskutility-1.0-rc1.iso of=/dev/sdX bs=4M status=progress conv=f
 sync
 ```
 
-Replace `/dev/sdX` with your USB device (check with `lsblk` before writing). balenaEtcher or a similar tool can also be used.
+Replace `/dev/sdX` with your USB device (check with `lsblk` before writing). Alternatively, **[balenaEtcher](https://etcher.io/) (tested)** or similar software can be used.
 
 ### First boot
 
