@@ -47,7 +47,7 @@ La distro include **tutti i firmware possibili per l'hardware** disponibili nei 
 
 ### Assistenza remota (SSH), Remote client e Quelo Connection DU
 
-Quelo Disk Utility può essere raggiunta via **SSH** (sulla distro sono presenti il server SSH e il comando `remote`): funziona in LAN oppure da **reti esterne solo se il sistema è raggiungibile** (IP pubblico, port forwarding, VPN o rete instradata; porte/firewall aperti), con gli stessi limiti di una connessione SSH. Per l'assistente c'è il **[Remote client](https://alby-quelo.github.io/QueloDiskUtility/remote-client.html)** (client desktop con GUI, nella cartella `remote-client/` del repo). Per i sistemi non raggiungibili direttamente si usa **[Quelo Connection DU](https://alby-quelo.github.io/QueloDiskUtility/quelo-connection-du.html)** (ponte in uscita con TUI nel browser).
+Quelo Disk Utility può essere raggiunta via **SSH** (sulla distro sono presenti il server SSH e il comando `remote`): funziona in LAN oppure da **reti esterne solo se il sistema è raggiungibile** (IP pubblico, port forwarding, VPN o rete instradata; porte/firewall aperti), con gli stessi limiti di una connessione SSH. Per l'assistente c'è il **[Remote client](https://alby-quelo.github.io/QueloDiskUtility/remote-client.html)**, client desktop con GUI **solo per sistemi Linux** (cartella `remote-client/` del repo). Per l'assistenza remota da qualsiasi sistema operativo, o per i sistemi non raggiungibili direttamente, si usa **[Quelo Connection DU](https://alby-quelo.github.io/QueloDiskUtility/quelo-connection-du.html)**: ponte in uscita con TUI nel browser, **cross-platform** (usabile da qualsiasi sistema operativo con un browser).
 
 ### Download e avvio
 
@@ -109,7 +109,7 @@ The distro includes **all available firmware for the hardware** from the Debian 
 
 ### Remote access (SSH), Remote client and Quelo Connection DU
 
-Quelo Disk Utility can be reached over **SSH** (the distro includes the SSH server and the `remote` command): it works on a LAN, or from **external networks only if the system is reachable** (public IP, port forwarding, VPN or routed network; firewall/ports open), with the same limits as an SSH connection. For the assistant there is the **[Remote client](https://alby-quelo.github.io/QueloDiskUtility/remote-client.html)** (desktop GUI client, in the `remote-client/` folder of the repo). For systems not directly reachable, use **[Quelo Connection DU](https://alby-quelo.github.io/QueloDiskUtility/quelo-connection-du.html)** (outbound bridge with TUI in the browser).
+Quelo Disk Utility can be reached over **SSH** (the distro includes the SSH server and the `remote` command): it works on a LAN, or from **external networks only if the system is reachable** (public IP, port forwarding, VPN or routed network; firewall/ports open), with the same limits as an SSH connection. For the assistant there is the **[Remote client](https://alby-quelo.github.io/QueloDiskUtility/remote-client.html)**, a desktop GUI client **for Linux systems only** (`remote-client/` folder of the repo). For remote assistance from any operating system, or for systems not directly reachable, use **[Quelo Connection DU](https://alby-quelo.github.io/QueloDiskUtility/quelo-connection-du.html)**: outbound bridge with TUI in the browser, **cross-platform** (usable from any operating system with a browser).
 
 ### Download and boot
 
